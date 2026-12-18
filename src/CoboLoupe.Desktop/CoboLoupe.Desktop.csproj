@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>CoboLoupe</AssemblyName>
+    <RootNamespace>CoboLoupe.Desktop</RootNamespace>
+    <AssemblyTitle>コボルーペ – COBOLデータビューア</AssemblyTitle>
+    <ApplicationIcon>coboloupe.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <AvaloniaResource Include="coboloupe.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CoboLoupe.Core\CoboLoupe.Core.csproj" />
+  </ItemGroup>
+</Project>

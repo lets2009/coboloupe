@@ -57,7 +57,7 @@ public class RecordWriterTests
     [Fact] public async Task SameAsSource_Refused()
     {
         using var d = Docs.Sample();
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => RecordWriter.WriteAsync(d, Fx.P("sample.dat").ToUpperInvariant(), null, 3, null, default));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => RecordWriter.WriteAsync(d, OperatingSystem.IsLinux() ? Fx.P("sample.dat") : Fx.P("sample.dat").ToUpperInvariant(), null, 3, null, default));
         Assert.Contains("上書き", ex.Message);
     }
 

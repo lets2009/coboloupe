@@ -35,4 +35,14 @@ public class ClipboardFormatterTests
         var h = ClipboardFormatter.Build(new[] { "金額" }, new[] { new[] { "1" } }).CfHtml;
         Assert.Contains(">金額<", h);
     }
+
+    [Fact] public void CfHtmlBytes_AreUtf8WithTerminator() // Windows の CF_HTML は UTF-8 バイト列（UTF-16 だと Excel が読めない）
+    {
+        var h = ClipboardFormatter.Build(null, new[] { new[] { "山田" } }).CfHtml;
+        var b = ClipboardFormatter.ToCfHtmlBytes(h);
+        Assert.Equal((byte)'V', b[0]);
+        Assert.Equal((byte)'e', b[1]);
+        Assert.Equal(0, b[^1]);
+        Assert.Equal(h, Encoding.UTF8.GetString(b, 0, b.Length - 1));
+    }
 }

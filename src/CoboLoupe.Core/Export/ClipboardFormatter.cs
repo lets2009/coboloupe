@@ -56,6 +56,14 @@ namespace CoboLoupe.Core.Export
             sb.Append("</tr>");
         }
 
+        /// <summary>Windows の "HTML Format" に渡すバイト列（UTF-8、末尾 NUL）。オフセットは UTF-8 のバイト数で計算済み。</summary>
+        public static byte[] ToCfHtmlBytes(string cfHtml)
+        {
+            var b = new byte[Encoding.UTF8.GetByteCount(cfHtml) + 1];
+            Encoding.UTF8.GetBytes(cfHtml, 0, cfHtml.Length, b, 0);
+            return b;
+        }
+
         private static string WrapCfHtml(string fragment)
         {
             const string headerTemplate = "Version:0.9\r\nStartHTML:{0:D10}\r\nEndHTML:{1:D10}\r\nStartFragment:{2:D10}\r\nEndFragment:{3:D10}\r\n";

@@ -19,8 +19,8 @@ namespace CoboLoupe.Core.Export
             IProgress<long>? progress, CancellationToken ct) =>
             Task.Run(() => { using (doc.AcquireReader()) return Write(doc, destPath, rowSelector, rowCountToWrite, progress, ct); }, ct);
 
-        public static bool IsSameFile(string a, string b) =>
-            string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        /// <summary>同じファイルか。パスの文字列が違っても同じ実体なら true（<see cref="SameFile"/>）。</summary>
+        public static bool IsSameFile(string a, string b) => SameFile.Check(a, b);
 
         private static WriteSummary Write(DataDocument doc, string destPath, Func<long, long>? rowSelector, long count,
             IProgress<long>? progress, CancellationToken ct)

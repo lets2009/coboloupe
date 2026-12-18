@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.coverage
+htmlcov/
+build/
+dist/
+*.spec
+.idea/
+.vscode/
+*.dat
+*.xlsx
+!tests/fixtures/*.xlsx
+# C#
+bin/
+obj/
+*.user
+.vs/
+!tests/CoboLoupe.Core.Tests/Fixtures/*.dat
+!tests/CoboLoupe.Core.Tests/Fixtures/*.xlsx
+!sample/*.dat

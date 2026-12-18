@@ -142,7 +142,7 @@ public class LegacyXlsxLayoutReaderTests
         var b = L.Sample().Layouts[0].Find("D-KINGAKU")!;
         var rec = File.ReadAllBytes(Fx.P("sample.dat")).AsSpan(0, 100).ToArray();
         Assert.Equal(FieldCodec.Decode(b.Field, rec).Text, FieldCodec.Decode(a.Field, rec).Text);
-        Assert.Equal("12345", FieldCodec.Decode(a.Field, rec).Text);
+        Assert.Equal("00000012345", FieldCodec.Decode(a.Field, rec).Text);
     }
 }
 

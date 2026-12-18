@@ -25,6 +25,8 @@ namespace CoboLoupe.Core.Settings
         public List<string> HiddenColumns { get; set; } = new List<string>();
         public Dictionary<string, int> ColumnWidths { get; set; } = new Dictionary<string, int>();
         public bool ShowFiller { get; set; } = true;
+        /// <summary>コピー句の文字コード（Auto＝自動判定）。</summary>
+        public CoboLoupe.Core.Copybook.SourceEncoding CopybookEncoding { get; set; }
     }
 
     public sealed class AppSettings

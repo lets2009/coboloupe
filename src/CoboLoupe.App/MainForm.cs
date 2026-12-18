@@ -35,7 +35,7 @@ public sealed class MainForm : Form
     private readonly ToolStripTextBox _gotoBox = new() { AutoSize = false, Width = 110, ToolTipText = "行番号を入れて Enter" };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 300 };
     private readonly ContextMenuStrip _cellMenu = new();
-    private ToolStripMenuItem _miUndo = null!, _miRedo = null!, _miEditedOnly = null!, _miShowFiller = null!, _miExtract = null!, _miSave = null!, _miCsv = null!, _miRules = null!, _miReopen = null!;
+    private ToolStripMenuItem _miUndo = null!, _miRedo = null!, _miEditedOnly = null!, _miShowFiller = null!, _miExtract = null!, _miSave = null!, _miCsv = null!, _miXlsx = null!, _miRules = null!, _miReopen = null!;
     private ToolStripMenuItem _recentMenu = null!;
 
     // ---- 状態 ----
@@ -128,7 +128,8 @@ public sealed class MainForm : Form
         _miSave = new ToolStripMenuItem("名前を付けて書き出す(&S)…", null, (_, _) => SaveAs(), Keys.Control | Keys.S);
         _miExtract = new ToolStripMenuItem("絞り込み結果を書き出す（元の形式）…", null, (_, _) => SaveExtract());
         _miCsv = new ToolStripMenuItem("CSV / TSV に書き出す…", null, (_, _) => ExportCsv());
-        file.DropDownItems.AddRange(new ToolStripItem[] { _miSave, _miExtract, _miCsv, new ToolStripSeparator() });
+        _miXlsx = new ToolStripMenuItem("Excel に書き出す(&L)…", null, (_, _) => ExportXlsx(), Keys.Control | Keys.Shift | Keys.E);
+        file.DropDownItems.AddRange(new ToolStripItem[] { _miSave, _miExtract, _miCsv, _miXlsx, new ToolStripSeparator() });
         file.DropDownItems.Add(new ToolStripMenuItem("終了(&X)", null, (_, _) => Close()));
         file.DropDownOpening += (_, _) => RebuildRecentMenu();
 
@@ -188,6 +189,7 @@ public sealed class MainForm : Form
     {
         _tools.Items.Add(new ToolStripButton("データを開く", null, (_, _) => OpenWithDialog()) { DisplayStyle = ToolStripItemDisplayStyle.Text });
         _tools.Items.Add(new ToolStripButton("書き出す", null, (_, _) => SaveAs()) { DisplayStyle = ToolStripItemDisplayStyle.Text });
+        _tools.Items.Add(new ToolStripButton("Excel へ", null, (_, _) => ExportXlsx()) { DisplayStyle = ToolStripItemDisplayStyle.Text, ToolTipText = "表示中の列と行を Excel（.xlsx）に書き出す" });
         _tools.Items.Add(new ToolStripSeparator());
         _tools.Items.Add(new ToolStripLabel("レイアウト:"));
         _tools.Items.Add(_layoutBox);
@@ -254,13 +256,13 @@ public sealed class MainForm : Form
     {
         data = Path.GetFullPath(data);
         layout = Path.GetFullPath(layout);
-        var set = TryLoadLayout(layout);
-        if (set == null) return;
         var pair = _settings.GetPair(data, layout);
+        var set = TryLoadLayout(layout, pair.CopybookEncoding);
+        if (set == null) return;
         var fmt = pair.Format;
         int len = pair.RecordLength ?? set.MaxLength;
         if (fmt == null) fmt = RecordSourceFactory.Detect(data, len, set.Layouts.Any(l => l.HasBinaryFields)).Format;
-        OpenDocument(data, layout, set, fmt.Value, len);
+        OpenDocument(data, layout, set, fmt.Value, len, pair.CopybookEncoding);
     }
 
     private void OpenWithDialog(bool reopen = false)
@@ -269,22 +271,23 @@ public sealed class MainForm : Form
         string data = reopen ? _dataPath : (_settings.Recent.FirstOrDefault()?.DataPath ?? "");
         string layout = reopen ? _layoutPath : (_settings.Recent.FirstOrDefault()?.LayoutPath ?? "");
         PairSettings? p = reopen && _dataPath != "" ? _pair : null;
-        using var dlg = new OpenDialog(data, layout, p?.Format, p?.RecordLength);
+        using var dlg = new OpenDialog(data, layout, p?.Format, p?.RecordLength,
+            data != "" && layout != "" ? _settings.GetPair(data, layout).CopybookEncoding : SourceEncoding.Auto);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        var set = TryLoadLayout(dlg.LayoutPath);
+        var set = TryLoadLayout(dlg.LayoutPath, dlg.CopybookEncoding);
         if (set == null) return;
-        OpenDocument(dlg.DataPath, dlg.LayoutPath, set, dlg.Format, dlg.RecordLength);
+        OpenDocument(dlg.DataPath, dlg.LayoutPath, set, dlg.Format, dlg.RecordLength, dlg.CopybookEncoding);
     }
 
-    private LayoutSet? TryLoadLayout(string path)
+    private LayoutSet? TryLoadLayout(string path, SourceEncoding encoding)
     {
-        try { return OpenDialog.LoadLayout(path); }
+        try { return OpenDialog.LoadLayout(path, encoding); }
         catch (CopybookException ex) { MessageBox.Show(this, ex.Message, "コピー句を読めません", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "コピー句を読めません", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         return null;
     }
 
-    private void OpenDocument(string data, string layout, LayoutSet set, FileFormat format, int recordLength)
+    private void OpenDocument(string data, string layout, LayoutSet set, FileFormat format, int recordLength, SourceEncoding encoding)
     {
         IRecordSource source;
         try { source = RecordSourceFactory.Open(data, format, recordLength); }
@@ -302,6 +305,7 @@ public sealed class MainForm : Form
         _pair = _settings.GetPair(data, layout);
         _pair.Format = format;
         _pair.RecordLength = recordLength;
+        _pair.CopybookEncoding = encoding;
         _settings.PushRecent(data, layout);
         ApplySelector();
         _layoutIndex = 0;
@@ -932,6 +936,51 @@ public sealed class MainForm : Form
         catch (Exception ex) { MessageBox.Show(this, "書き出しに失敗しました。\n" + ex.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
+    private void ExportXlsx()
+    {
+        if (_doc == null) return;
+        if (_view != null && !_view.IsComplete)
+        {
+            MessageBox.Show(this, "絞り込みが終わってから書き出してください。", AppTitle);
+            return;
+        }
+        var view = _view;
+        long count = view?.Count ?? _doc.RowCount;
+        if (count > XlsxExporter.ExcelMaxDataRows)
+        {
+            long sheets = (count + XlsxExporter.ExcelMaxDataRows - 1) / XlsxExporter.ExcelMaxDataRows;
+            if (MessageBox.Show(this,
+                    $"{count:N0} 行あり、Excel の 1 シートの上限（{XlsxExporter.ExcelMaxDataRows:N0} 行）を超えます。\n{sheets} シートに分けて書き出します。よろしいですか？\n\n（絞り込んでから書き出すと 1 シートに収まります）",
+                    AppTitle, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        }
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Excel に書き出す（表示中の列と行）",
+            Filter = "Excel ブック|*.xlsx",
+            FileName = Path.GetFileNameWithoutExtension(_dataPath) + ".xlsx",
+            InitialDirectory = Path.GetDirectoryName(_dataPath),
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            ProgressDialog.Run(this, "Excel に書き出し中", count, async (p, ct) =>
+            {
+                await XlsxExporter.WriteAsync(_doc, _visibleCols.ToList(), view == null ? null : i => view.GetRow(i), count, dlg.FileName, p, ct);
+                return true;
+            });
+        }
+        catch (OperationCanceledException) { MessageBox.Show(this, "書き出しを中止しました。ファイルは作られていません。", AppTitle); return; }
+        catch (IOException ex) { MessageBox.Show(this, "書き出しに失敗しました。Excel で開いたままなら閉じてから、もう一度お試しください。\n" + ex.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+        catch (Exception ex) { MessageBox.Show(this, "書き出しに失敗しました。\n" + ex.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+        if (view == null) count = _doc.RowCount; // 行順ファイルは数え上げ完了後の件数
+        if (MessageBox.Show(this, $"{count:N0} 行を書き出しました。\n{dlg.FileName}\n\nいま開きますか？", AppTitle,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show(this, "開けませんでした。\n" + ex.Message, AppTitle); }
+        }
+    }
+
     // ================= その他 =================
 
     private void EditRules()
@@ -1007,7 +1056,7 @@ public sealed class MainForm : Form
     private void UpdateUi()
     {
         bool has = _doc != null;
-        _miSave.Enabled = _miCsv.Enabled = _miRules.Enabled = _miReopen.Enabled = has;
+        _miSave.Enabled = _miCsv.Enabled = _miXlsx.Enabled = _miRules.Enabled = _miReopen.Enabled = has;
         _miExtract.Enabled = has && _view != null && !_miEditedOnly.Checked;
         _miUndo.Enabled = has && _doc!.Edits.CanUndo;
         _miRedo.Enabled = has && _doc!.Edits.CanRedo;
@@ -1055,17 +1104,17 @@ public sealed class MainForm : Form
         {
             var last = _settings.Recent.FirstOrDefault(r => string.Equals(r.DataPath, data, StringComparison.OrdinalIgnoreCase))?.LayoutPath
                        ?? (_layoutPath != "" ? _layoutPath : null);
-            using var dlg = new OpenDialog(data, last ?? "", null, null);
+            using var dlg = new OpenDialog(data, last ?? "", null, null, last != null ? _settings.GetPair(data, last).CopybookEncoding : SourceEncoding.Auto);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
-            var set = TryLoadLayout(dlg.LayoutPath);
-            if (set != null) OpenDocument(dlg.DataPath, dlg.LayoutPath, set, dlg.Format, dlg.RecordLength);
+            var set = TryLoadLayout(dlg.LayoutPath, dlg.CopybookEncoding);
+            if (set != null) OpenDocument(dlg.DataPath, dlg.LayoutPath, set, dlg.Format, dlg.RecordLength, dlg.CopybookEncoding);
         }
         else if (layout != null)
         {
             using var dlg = new OpenDialog("", layout, null, null);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
-            var set = TryLoadLayout(dlg.LayoutPath);
-            if (set != null) OpenDocument(dlg.DataPath, dlg.LayoutPath, set, dlg.Format, dlg.RecordLength);
+            var set = TryLoadLayout(dlg.LayoutPath, dlg.CopybookEncoding);
+            if (set != null) OpenDocument(dlg.DataPath, dlg.LayoutPath, set, dlg.Format, dlg.RecordLength, dlg.CopybookEncoding);
         }
     }
 
@@ -1120,6 +1169,12 @@ public sealed class MainForm : Form
         _grid.SelectAll();
         CopySelection(header);
         return Clipboard.GetText(TextDataFormat.UnicodeText);
+    }
+    internal void DevXlsx(string path)
+    {
+        var view = _view;
+        view?.Wait(TimeSpan.FromMinutes(5));
+        XlsxExporter.WriteAsync(_doc!, _visibleCols.ToList(), view == null ? null : i => view.GetRow(i), view?.Count ?? _doc!.RowCount, path, null, CancellationToken.None).GetAwaiter().GetResult();
     }
     internal WriteSummary DevSave(string path) =>
         RecordWriter.WriteAsync(_doc!, path, null, _doc!.RowCount, null, CancellationToken.None).GetAwaiter().GetResult();

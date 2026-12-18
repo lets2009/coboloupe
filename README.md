@@ -12,7 +12,8 @@
 - **日本語の文字コード** — 日本語項目（PIC N）は EUC、英数字項目（PIC X）は ASCII と半角カナ（シフト JIS 1 バイト）。NEC 特殊文字・IBM 拡張文字も表示・編集可
 - **数値** — ゾーン 10 進（日立の符号 3/7 と C/D/F）・パック 10 進・2 進（COMP / COMP-5）
 - **絞り込み** — 項目と値で（＝・含む・範囲・空白・変換不能を含む など）。1 億件を数秒で走査
-- **Excel へコピー** — 先頭の 0 や全角が崩れない形で貼り付け。CSV / TSV 書き出しも
+- **Excel へコピー・書き出し** — 先頭の 0 や全角が崩れない形で貼り付け。表示中の列と行を Excel ブック（.xlsx）に書き出し（数値項目は先頭の 0 を表示した数値セル、100 万行超はシート分割）。CSV / TSV 書き出しも
+- **コピー句の文字コード自動判定** — Shift-JIS／EUC／UTF-8 を判定（手動で選び直しも可）
 - **編集と書き出し** — 元のファイルは上書きしない。直していない部分は元のバイトのまま、別のファイルへ書き出す
 - **インストール不要** — 単一の exe。.NET のインストールも不要。ネットワークに接続しない
 
@@ -58,7 +59,7 @@ dotnet run --project src/CoboLoupe.App -- sample/sample.dat sample/sample.cpy
 ```powershell
 CoboLoupe.exe <データ> <コピー句> [--mode text|hex|both] [--filter 項目 = 値] [--edit 行 項目 値]
               [--rule 項目 値 01名] [--layout コンボ番号] [--redefines グループ 解釈] [--goto 行]
-              [--copy-to out.txt] [--save out.dat] [--screenshot shot.png]
+              [--copy-to out.txt] [--xlsx out.xlsx] [--save out.dat] [--screenshot shot.png]
 ```
 
 ## 配布物

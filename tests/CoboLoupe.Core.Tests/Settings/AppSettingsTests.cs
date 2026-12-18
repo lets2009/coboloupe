@@ -86,6 +86,6 @@ public class AppSettingsTests
         var top = j.RootElement.EnumerateObject().Select(p => p.Name).ToHashSet();
         Assert.Subset(new HashSet<string> { "Recent", "Pairs", "WindowBounds", "FontName", "FontSize", "CopyWithHeader" }, top);
         var pair = j.RootElement.GetProperty("Pairs").EnumerateObject().First().Value.EnumerateObject().Select(p => p.Name).ToHashSet();
-        Assert.Subset(new HashSet<string> { "Format", "RecordLength", "Rules", "RedefinesSelection", "HiddenColumns", "ColumnWidths", "ShowFiller" }, pair);
+        Assert.Subset(new HashSet<string> { "Format", "RecordLength", "Rules", "RedefinesSelection", "HiddenColumns", "ColumnWidths", "ShowFiller", "CopybookEncoding" }, pair);
     }
 }

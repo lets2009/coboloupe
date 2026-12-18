@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Numerics;
 using CoboLoupe.Core.Text;
 
@@ -38,21 +39,39 @@ namespace CoboLoupe.Core.Fields
                 case FieldKind.National:
                     return DecodeNational(b);
                 case FieldKind.Zoned:
-                    return Num(DecodeZoned(f, b), b);
+                    return Num(f, DecodeZoned(f, b), b);
                 case FieldKind.Packed:
-                    return Num(DecodePacked(f, b), b);
+                    return Num(f, DecodePacked(f, b), b);
                 case FieldKind.Binary:
-                    return Num(DecodeBinary(f, b, bigEndian: true), b);
+                    return Num(f, DecodeBinary(f, b, bigEndian: true), b);
                 case FieldKind.NativeBinary:
-                    return Num(DecodeBinary(f, b, bigEndian: false), b);
+                    return Num(f, DecodeBinary(f, b, bigEndian: false), b);
             }
             return new CellValue("", CellStatus.Unconvertible);
         }
 
-        private static CellValue Num(NumericValue? v, ReadOnlySpan<byte> raw)
+        private static CellValue Num(FieldDef f, NumericValue? v, ReadOnlySpan<byte> raw)
         {
-            if (v.HasValue) return new CellValue(v.Value.ToString(), CellStatus.Ok, v);
+            if (v.HasValue) return new CellValue(FormatPadded(f, v.Value), CellStatus.Ok, v);
             return new CellValue(IsAllSpaces(raw) ? "" : InvalidNumberText, CellStatus.InvalidNumber);
+        }
+
+        /// <summary>
+        /// PIC の桁数どおりに先頭の 0 を付けた表示（例：9(5) の 123 →「00123」、9(5)V99 の 1.5 →「00001.50」）。
+        /// 整数部の桁が 0（V99 など）でも「0.05」のように 1 桁は出す。桁数を超える値（2 進項目など）は切らない。
+        /// </summary>
+        public static string FormatPadded(FieldDef f, NumericValue v)
+        {
+            int scale = Math.Max(0, v.Scale);
+            int intDigits = Math.Max(1, f.Digits - f.Scale);
+            var abs = BigInteger.Abs(v.Unscaled);
+            if (v.Scale < 0) abs *= BigInteger.Pow(10, -v.Scale);
+            var digits = abs.ToString().PadLeft(intDigits + scale, '0');
+            var sb = new StringBuilder(digits.Length + 2);
+            if (v.Unscaled.Sign < 0) sb.Append('-');
+            sb.Append(digits, 0, digits.Length - scale);
+            if (scale > 0) sb.Append('.').Append(digits, digits.Length - scale, scale);
+            return sb.ToString();
         }
 
         public static bool IsAllSpaces(ReadOnlySpan<byte> b)

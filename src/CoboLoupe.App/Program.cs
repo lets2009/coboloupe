@@ -23,7 +23,7 @@ internal static class Program
 
         // 開発用: CoboLoupe.exe <データ> <コピー句> [--mode text|hex|both] [--filter 項目 = 値]
         //         [--edit 行 項目 値] [--copy-to <txt>] [--save <出力>] [--screenshot <png>]
-        string? shot = null;
+        string? shot = null, dialogShot = null;
         var rest = new List<string>();
         var steps = new List<Action>();
         var log = new List<string>();
@@ -31,6 +31,7 @@ internal static class Program
         {
             string a = args[i];
             if (a == "--screenshot" && i + 1 < args.Length) shot = args[++i];
+            else if (a == "--open-dialog-shot" && i + 1 < args.Length) dialogShot = args[++i];
             else if (a == "--mode" && i + 1 < args.Length)
             {
                 var m = args[++i] switch { "hex" => DisplayMode.Hex, "both" => DisplayMode.Both, _ => DisplayMode.Text };
@@ -72,6 +73,11 @@ internal static class Program
                 string path = args[++i];
                 steps.Add(() => File.WriteAllText(path, form.DevCopyAll(true), new UTF8Encoding(true)));
             }
+            else if (a == "--xlsx" && i + 1 < args.Length)
+            {
+                string path = args[++i];
+                steps.Add(() => { form.DevXlsx(path); log.Add("xlsx: " + path); });
+            }
             else if (a == "--save" && i + 1 < args.Length)
             {
                 string path = args[++i];
@@ -81,6 +87,24 @@ internal static class Program
         }
         form.Shown += (_, _) =>
         {
+            if (dialogShot != null)
+            {
+                // 開発用: 開くダイアログ（データ・コピー句を入れた状態）の画像を撮って終わる
+                var dlg = new Dialogs.OpenDialog(rest.ElementAtOrDefault(0) ?? "", rest.ElementAtOrDefault(1) ?? "", null, null);
+                dlg.Show(form);
+                var dt = new System.Windows.Forms.Timer { Interval = 800 };
+                dt.Tick += (_, _) =>
+                {
+                    dt.Stop();
+                    using var bmp = new Bitmap(dlg.Width, dlg.Height);
+                    dlg.DrawToBitmap(bmp, new Rectangle(0, 0, dlg.Width, dlg.Height));
+                    bmp.Save(dialogShot, System.Drawing.Imaging.ImageFormat.Png);
+                    dlg.Close();
+                    form.ForceClose();
+                };
+                dt.Start();
+                return;
+            }
             var openWatch = System.Diagnostics.Stopwatch.StartNew();
             if (rest.Count >= 2) form.OpenFromCommandLine(rest[0], rest[1]);
             if (steps.Count > 0) log.Add($"open: {openWatch.ElapsedMilliseconds} ms");

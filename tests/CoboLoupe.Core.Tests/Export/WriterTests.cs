@@ -157,6 +157,6 @@ public class CsvExporterTests
         var cols = new[] { d.Col("D-KOKYAKU-CD"), d.Col("D-KOKYAKU-NM"), d.Col("D-KINGAKU") };
         await CsvExporter.WriteAsync(d, cols, null, d.RowCount, o, '\t', CsvEncoding.ShiftJis, null, default);
         var text = Fx.Sjis.GetString(File.ReadAllBytes(o));
-        Assert.StartsWith("D-KOKYAKU-CD\tD-KOKYAKU-NM\tD-KINGAKU\r\nK001\t山田太郎\t12345\r\n", text);
+        Assert.StartsWith("D-KOKYAKU-CD\tD-KOKYAKU-NM\tD-KINGAKU\r\nK001\t山田太郎\t00000012345\r\n", text);
     }
 }

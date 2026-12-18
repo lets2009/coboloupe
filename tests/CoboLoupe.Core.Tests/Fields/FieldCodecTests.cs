@@ -30,10 +30,10 @@ public class FieldCodecTests
     [Fact] public void Packed_Negative_Scaled() => Assert.Equal("-123.45", Dec(F(Packed, 3, 5, 2, true, None), 0x12, 0x34, 0x5D));
     [Fact] public void Packed_BadSign_Invalid() => Assert.Equal("#不正", Dec(F(Packed, 2, 3, 0, true, None), 0x12, 0x3A));
     [Fact] public void Packed_BadDigit_Invalid() => Assert.Equal(CellStatus.InvalidNumber, DecCell(F(Packed, 2, 3, 0, true, None), 0x1A, 0x3C).Status);
-    [Fact] public void Binary_BigEndianSigned() => Assert.Equal("-2", Dec(F(Binary, 2, 4, 0, true, None), 0xFF, 0xFE));
+    [Fact] public void Binary_BigEndianSigned() => Assert.Equal("-0002", Dec(F(Binary, 2, 4, 0, true, None), 0xFF, 0xFE));
     [Fact] public void Binary_Unsigned() => Assert.Equal("65534", Dec(F(Binary, 2, 4, 0, false, None), 0xFF, 0xFE));
-    [Fact] public void Binary_8Bytes_Scaled() => Assert.Equal("0.01", Dec(F(Binary, 8, 18, 2, true, None), 0, 0, 0, 0, 0, 0, 0, 1));
-    [Fact] public void NativeBinary_LittleEndian() => Assert.Equal("258", Dec(F(NativeBinary, 2, 4, 0, false, None), 0x02, 0x01));
+    [Fact] public void Binary_8Bytes_Scaled() => Assert.Equal("0000000000000000.01", Dec(F(Binary, 8, 18, 2, true, None), 0, 0, 0, 0, 0, 0, 0, 1));
+    [Fact] public void NativeBinary_LittleEndian() => Assert.Equal("0258", Dec(F(NativeBinary, 2, 4, 0, false, None), 0x02, 0x01));
     [Fact] public void Alnum_TrimsTrailingSpaces() => Assert.Equal("AB", Dec(F(Alphanumeric, 4, 0, 0, false, None), 0x41, 0x42, 0x20, 0x20));
     [Fact] public void Alnum_Invalid_Flagged() => Assert.Equal(CellStatus.Unconvertible, DecCell(F(Alphanumeric, 2, 0, 0, false, None), 0x41, 0x00).Status);
     [Fact] public void National_TrimsZenkakuSpaces() => Assert.Equal("山", Dec(F(National, 4, 0, 0, false, None), 0xBB, 0xB3, 0xA1, 0xA1));
@@ -78,7 +78,7 @@ public class FieldCodecTests
     public void RoundTrip_AllKinds(FieldKind k, int len, SignPosition sign)
     {
         var f = F(k, len, 3, 1, true, sign);
-        foreach (var s in new[] { "-9.9", "0.0", "12.3" })
-            Assert.Equal(s, FieldCodec.Decode(f, Enc(f, s)).Text);
+        foreach (var (s, shown) in new[] { ("-9.9", "-09.9"), ("0.0", "00.0"), ("12.3", "12.3") })
+            Assert.Equal(shown, FieldCodec.Decode(f, Enc(f, s)).Text);
     }
 }

@@ -32,7 +32,7 @@ namespace CoboLoupe.Core.Layout
     /// <summary>レコードごとに、どの解釈（LayoutSet の添字）・どの種別（Views の添字）で見るかを決める。</summary>
     public sealed class LayoutSelector
     {
-        private readonly List<(FieldDef Field, string Value, int Layout, int View)> _rules = new List<(FieldDef, string, int, int)>();
+        private readonly List<(FieldDef Field, string Value, NumericValue? Number, int Layout, int View)> _rules = new List<(FieldDef, string, NumericValue?, int, int)>();
         private readonly List<SelectorView> _views = new List<SelectorView>();
 
         public IReadOnlyList<LayoutRule> Rules { get; }
@@ -62,24 +62,34 @@ namespace CoboLoupe.Core.Layout
                     string name = set.Layouts[li].Name;
                     _views.Add(new SelectorView(li, selection, names.Count == 0 ? name : $"{name}（{string.Join("・", names)}）"));
                 }
-                _rules.Add((col.Field, r.Value.TrimEnd(' ', '　'), li, vi));
+                var value = r.Value.TrimEnd(' ', '　');
+                // 数値項目は値で比べる（「1」でも「01」でも当てはまる）
+                NumericValue? number = col.Field.IsNumeric && NumericValue.TryParse(value, out var n) ? n : (NumericValue?)null;
+                _rules.Add((col.Field, value, number, li, vi));
             }
         }
 
         /// <summary>最初に当てはまった規則の解釈の添字。どれにも当てはまらなければ -1。</summary>
         public int Select(ReadOnlySpan<byte> record)
         {
-            foreach (var (f, v, li, _) in _rules)
-                if (FieldCodec.Decode(f, record).Text == v) return li;
+            foreach (var (f, v, n, li, _) in _rules)
+                if (Matches(f, v, n, record)) return li;
             return -1;
         }
 
         /// <summary>最初に当てはまった規則の種別（Views の添字）。どれにも当てはまらなければ -1。</summary>
         public int SelectView(ReadOnlySpan<byte> record)
         {
-            foreach (var (f, v, _, vi) in _rules)
-                if (FieldCodec.Decode(f, record).Text == v) return vi;
+            foreach (var (f, v, n, _, vi) in _rules)
+                if (Matches(f, v, n, record)) return vi;
             return -1;
+        }
+
+        private static bool Matches(FieldDef f, string value, NumericValue? number, ReadOnlySpan<byte> record)
+        {
+            var cell = FieldCodec.Decode(f, record);
+            if (number.HasValue && cell.Number.HasValue) return cell.Number.Value.CompareTo(number.Value) == 0;
+            return cell.Text == value;
         }
     }
 }

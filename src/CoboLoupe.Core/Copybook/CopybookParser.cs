@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using CoboLoupe.Core.Fields;
+using CoboLoupe.Core.Text;
 
 namespace CoboLoupe.Core.Copybook
 {
@@ -34,11 +35,11 @@ namespace CoboLoupe.Core.Copybook
 
         // ---------------- 公開 API ----------------
 
-        public static CopybookDocument ParseFile(string path)
+        public static CopybookDocument ParseFile(string path, SourceEncoding encoding = SourceEncoding.Auto)
         {
             var dir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
-            var text = ReadSource(path);
-            return Parse(text, Path.GetFileName(path), name => ResolveInFolder(dir, name));
+            var text = ReadSource(path, encoding);
+            return Parse(text, Path.GetFileName(path), name => ResolveInFolder(dir, name, encoding));
         }
 
         public static CopybookDocument Parse(string text, string sourceName, Func<string, string?> resolveCopy)
@@ -48,29 +49,167 @@ namespace CoboLoupe.Core.Copybook
             return BuildDocument(tokens, sourceName);
         }
 
-        /// <summary>UTF-8（BOM あり、または厳密に UTF-8 として読める）でなければ Shift-JIS として読む。</summary>
-        public static string ReadSource(string path)
+        /// <summary>コピー句ファイルを読む。Auto のときは <see cref="DetectEncoding"/> で判定する。</summary>
+        public static string ReadSource(string path, SourceEncoding encoding = SourceEncoding.Auto)
+            => Decode(File.ReadAllBytes(path), encoding);
+
+        /// <summary>指定（または自動判定）した文字コードでバイト列を文字列にする。</summary>
+        public static string Decode(byte[] bytes, SourceEncoding encoding = SourceEncoding.Auto)
         {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-                return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-            try
+            if (encoding == SourceEncoding.Auto) encoding = DetectEncoding(bytes);
+            switch (encoding)
             {
-                return new UTF8Encoding(false, true).GetString(bytes);
-            }
-            catch (DecoderFallbackException)
-            {
-                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-                return Encoding.GetEncoding(932).GetString(bytes);
+                case SourceEncoding.Utf8:
+                    return HasUtf8Bom(bytes) ? Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3) : Encoding.UTF8.GetString(bytes);
+                case SourceEncoding.Euc:
+                    return DecodeEuc(bytes);
+                default:
+                    Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                    return Encoding.GetEncoding(932).GetString(bytes);
             }
         }
 
-        private static string? ResolveInFolder(string dir, string name)
+        /// <summary>
+        /// 文字コードを判定する。BOM あり、または厳密に UTF-8 として読める（ASCII のみを含む）なら UTF-8。
+        /// それ以外は EUC・Shift-JIS として文法上正しいかを調べ、片方だけならそれ、両方ならより自然な日本語になる方。
+        /// </summary>
+        public static SourceEncoding DetectEncoding(byte[] bytes)
+        {
+            if (HasUtf8Bom(bytes)) return SourceEncoding.Utf8;
+            try { new UTF8Encoding(false, true).GetString(bytes); return SourceEncoding.Utf8; }
+            catch (DecoderFallbackException) { }
+
+            bool eucOk = IsValidEuc(bytes), sjisOk = IsValidSjis(bytes);
+            if (eucOk && !sjisOk) return SourceEncoding.Euc;
+            if (sjisOk && !eucOk) return SourceEncoding.ShiftJis;
+            if (!eucOk && !sjisOk)
+            {
+                // どちらとしても壊れている：不正バイトの少ない方
+                return CountInvalid(DecodeEuc(bytes)) < CountInvalid(Decode(bytes, SourceEncoding.ShiftJis)) ? SourceEncoding.Euc : SourceEncoding.ShiftJis;
+            }
+            return EucScore(bytes) > SjisScore(Decode(bytes, SourceEncoding.ShiftJis)) ? SourceEncoding.Euc : SourceEncoding.ShiftJis;
+        }
+
+        private static bool HasUtf8Bom(byte[] b) => b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF;
+
+        private static bool IsValidEuc(byte[] b)
+        {
+            for (int i = 0; i < b.Length; i++)
+            {
+                byte c = b[i];
+                if (c < 0x80) continue;
+                if (c == 0x8E) { if (i + 1 >= b.Length || b[i + 1] < 0xA1 || b[i + 1] > 0xDF) return false; i++; }
+                else if (c == 0x8F) { if (i + 2 >= b.Length || b[i + 1] < 0xA1 || b[i + 1] == 0xFF || b[i + 2] < 0xA1 || b[i + 2] == 0xFF) return false; i += 2; }
+                else if (c >= 0xA1 && c <= 0xFE) { if (i + 1 >= b.Length || b[i + 1] < 0xA1 || b[i + 1] == 0xFF) return false; i++; }
+                else return false;
+            }
+            return true;
+        }
+
+        private static bool IsValidSjis(byte[] b)
+        {
+            for (int i = 0; i < b.Length; i++)
+            {
+                byte c = b[i];
+                if (c < 0x80 || (c >= 0xA1 && c <= 0xDF)) continue;
+                if ((c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC))
+                {
+                    if (i + 1 >= b.Length) return false;
+                    byte t = b[i + 1];
+                    if (t < 0x40 || t == 0x7F || t > 0xFC) return false;
+                    i++;
+                }
+                else return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// EUC としての自然さ（バイトの区で見る）。かな・第 1 水準漢字は加点、第 2 水準は小さく加点、
+        /// 記号の一部・ギリシャ／キリル文字・罫線・未定義の区・外字領域は減点。
+        /// </summary>
+        private static int EucScore(byte[] b)
+        {
+            int score = 0;
+            for (int i = 0; i < b.Length; i++)
+            {
+                byte c = b[i];
+                if (c < 0x80) continue;
+                if (c == 0x8E) { i++; continue; }                 // 半角カナ
+                if (c == 0x8F) { score -= 1; i += 2; continue; }  // 補助漢字
+                i++;
+                if (c == 0xA4 || c == 0xA5) score += 2;           // ひらがな・カタカナ
+                else if (c == 0xA1 || c == 0xA3) score += 1;      // 句読点・全角英数
+                else if (c >= 0xB0 && c <= 0xCF) score += 2;      // 第 1 水準漢字
+                else if (c >= 0xD0 && c <= 0xF4) score += 1;      // 第 2 水準漢字
+                else score -= 2;
+            }
+            return score;
+        }
+
+        /// <summary>
+        /// Shift-JIS としての自然さ。全角のかな・漢字・英数は加点。半角カナは 0 点だが、濁点・半濁点・拗音・促音・長音が
+        /// 付くべき文字の後ろに付いていれば加点（EUC の漢字をたまたま半角カナとして読んだ並びには、まず現れない）。
+        /// </summary>
+        private static int SjisScore(string s)
+        {
+            int score = 0;
+            char prev = '\0';
+            foreach (var c in s)
+            {
+                if (c < 0x80) { prev = c; continue; }
+                if ((c >= 0x3040 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xFF10 && c <= 0xFF5A) || (c >= 0x3000 && c <= 0x303F)) score += 2;
+                else if (c >= 0xFF61 && c <= 0xFF9F) score += HalfKanaBonus(prev, c);
+                else if (c == FullCodec.InvalidChar || c == '\uFFFD') score -= 3;
+                else score -= 1;
+                prev = c;
+            }
+            return score;
+        }
+
+        private static int HalfKanaBonus(char prev, char c)
+        {
+            bool prevKana = prev >= 0xFF71 && prev <= 0xFF9D;
+            bool prevMark = prev == '\uFF9E' || prev == '\uFF9F';
+            switch (c)
+            {
+                case '\uFF9E': // ﾞ：ｳ・ｶ～ﾄ・ﾊ～ﾎ の後
+                    return prev == '\uFF73' || (prev >= 0xFF76 && prev <= 0xFF84) || (prev >= 0xFF8A && prev <= 0xFF8E) ? 3 : 0;
+                case '\uFF9F': // ﾟ：ﾊ～ﾎ の後
+                    return prev >= 0xFF8A && prev <= 0xFF8E ? 3 : 0;
+                case '\uFF6C': case '\uFF6D': case '\uFF6E': // ｬｭｮ：い段の後
+                    return "\uFF77\uFF7C\uFF81\uFF86\uFF8B\uFF90\uFF98".IndexOf(prev) >= 0 || prevMark ? 3 : 0;
+                case '\uFF6F': case '\uFF70': // ｯ・ｰ：かなの後
+                    return prevKana || prevMark ? 3 : 0;
+                default:
+                    return 0;
+            }
+        }
+
+        private static int CountInvalid(string s) => s.Count(c => c == FullCodec.InvalidChar || c == '�');
+
+        /// <summary>EUC を読む：2 バイト文字・8E＋半角カナ。補助漢字（8F）は〓。</summary>
+        private static string DecodeEuc(byte[] b)
+        {
+            var sb = new StringBuilder(b.Length);
+            for (int i = 0; i < b.Length; i++)
+            {
+                byte c = b[i];
+                if (c < 0x80) { sb.Append((char)c); continue; }
+                if (c == 0x8E && i + 1 < b.Length) { sb.Append(HalfCodec.DecodeByte(b[i + 1], out _)); i++; continue; }
+                if (c == 0x8F && i + 2 < b.Length) { sb.Append(FullCodec.InvalidChar); i += 2; continue; }
+                if (i + 1 < b.Length) { sb.Append(FullCodec.DecodePair(c, b[i + 1], out _)); i++; continue; }
+                sb.Append(FullCodec.InvalidChar);
+            }
+            return sb.ToString();
+        }
+
+        private static string? ResolveInFolder(string dir, string name, SourceEncoding encoding)
         {
             foreach (var cand in new[] { name, name + ".cpy", name + ".cbl", name + ".CPY", name + ".CBL", name + ".cob", name + ".COB" })
             {
                 var p = Path.Combine(dir, cand);
-                if (File.Exists(p)) return ReadSource(p);
+                if (File.Exists(p)) return ReadSource(p, encoding);
             }
             return null;
         }

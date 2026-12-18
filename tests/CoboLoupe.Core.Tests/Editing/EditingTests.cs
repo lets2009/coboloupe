@@ -12,7 +12,7 @@ public class DataDocumentTests
         Assert.Equal(3, d.RowCount);
         Assert.Equal("K002", d.GetCell(1, d.Col("D-KOKYAKU-CD")).Text);
         Assert.Equal("鈴木花子", d.GetCell(1, d.Col("D-KOKYAKU-NM")).Text);
-        Assert.Equal("6789", d.GetCell(1, d.Col("D-KINGAKU")).Text);
+        Assert.Equal("00000006789", d.GetCell(1, d.Col("D-KINGAKU")).Text);
     }
 
     [Fact] public void SetField_PatchesOnlyThatField()
@@ -20,7 +20,7 @@ public class DataDocumentTests
         using var d = Docs.Sample();
         var c = d.Col("D-KINGAKU");
         Assert.True(d.TrySetCell(1, c, "-500", out _));
-        Assert.Equal("-500", d.GetCell(1, c).Text);
+        Assert.Equal("-00000000500", d.GetCell(1, c).Text);
         var before = Docs.Raw("sample.dat", 1);
         var after = d.Rec(1);
         Assert.Equal(before.Take(51), after.Take(51));
@@ -65,13 +65,13 @@ public class DataDocumentTests
         Assert.Equal(2, d.RowCount);
         Assert.True(d.Edits.Undo());
         Assert.Equal(3, d.RowCount);
-        Assert.Equal("1", d.GetCell(0, c).Text);
+        Assert.Equal("00000000001", d.GetCell(0, c).Text);
         Assert.True(d.Edits.Undo());
-        Assert.Equal("12345", d.GetCell(0, c).Text);
+        Assert.Equal("00000012345", d.GetCell(0, c).Text);
         Assert.False(d.Edits.CanUndo);
         Assert.False(d.Edits.HasChanges);
         Assert.True(d.Edits.Redo());
-        Assert.Equal("1", d.GetCell(0, c).Text);
+        Assert.Equal("00000000001", d.GetCell(0, c).Text);
         Assert.True(d.Edits.CanRedo);
         d.TrySetCell(2, c, "2", out _);
         Assert.False(d.Edits.CanRedo);
@@ -83,8 +83,8 @@ public class DataDocumentTests
         var c = d.Col("D-KINGAKU");
         d.DuplicateRow(0);
         d.TrySetCell(1, c, "7", out _);
-        Assert.Equal("7", d.GetCell(1, c).Text);
-        Assert.Equal("12345", d.GetCell(0, c).Text);
+        Assert.Equal("00000000007", d.GetCell(1, c).Text);
+        Assert.Equal("00000012345", d.GetCell(0, c).Text);
         Assert.Equal(0, d.Edits.ChangedRecordCount);
     }
 

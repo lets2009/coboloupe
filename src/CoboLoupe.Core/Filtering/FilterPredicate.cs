@@ -21,6 +21,13 @@ namespace CoboLoupe.Core.Filtering
                 int li = opt.LayoutIndex.Value;
                 parts.Add(m => sel.Select(m.Span) == li);
             }
+            if (opt.ViewIndex.HasValue)
+            {
+                var sel = doc.Selector;
+                if (sel == null) { error = "種別で絞り込むには、先にレイアウトの切り替え規則を設定してください"; return false; }
+                int vi = opt.ViewIndex.Value;
+                parts.Add(m => sel.SelectView(m.Span) == vi);
+            }
             foreach (var c in conds)
             {
                 if (!TryCompileOne(c, opt, out var p, out error)) return false;

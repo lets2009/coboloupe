@@ -74,6 +74,25 @@ namespace CoboLoupe.Core.Layout
         public IReadOnlyList<ColumnDef> Columns(IReadOnlyDictionary<int, int> selection) =>
             AllColumns.Where(c => c.IsVisible(selection)).ToList();
 
+        /// <summary>
+        /// REDEFINES の定義名（例 "DATA-B"）から、選択（グループ ID → 解釈番号）を作る。元の項目名を書けば元の定義。
+        /// 知らない名前は ArgumentException。
+        /// </summary>
+        public Dictionary<int, int> ResolveRedefines(IEnumerable<string> names)
+        {
+            var sel = new Dictionary<int, int>();
+            foreach (var n in names)
+            {
+                var g = Groups.FirstOrDefault(x => x.AlternativeNames.Any(a => string.Equals(a, n, StringComparison.OrdinalIgnoreCase)));
+                if (g == null) throw new ArgumentException($"01 {Name} に REDEFINES の定義「{n}」がありません");
+                int alt = 0;
+                for (int i = 0; i < g.AlternativeNames.Count; i++)
+                    if (string.Equals(g.AlternativeNames[i], n, StringComparison.OrdinalIgnoreCase)) { alt = i; break; }
+                sel[g.Id] = alt;
+            }
+            return sel;
+        }
+
         public ColumnDef? Find(string displayName) =>
             AllColumns.FirstOrDefault(c => string.Equals(c.DisplayName, displayName, StringComparison.OrdinalIgnoreCase));
 

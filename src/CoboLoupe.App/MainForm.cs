@@ -46,6 +46,7 @@ public sealed class MainForm : Form
     private PairSettings _pair = new();
     private int _layoutIndex;
     private bool _allTypes;
+    private int _viewIndex = -1; // 切り替え規則の種別（Selector.Views の添字）。-1 は全種別
     private Dictionary<int, int> _redefines = new();
     private List<ColumnDef> _visibleCols = new();
     private FilterResult? _view;
@@ -305,6 +306,7 @@ public sealed class MainForm : Form
         ApplySelector();
         _layoutIndex = 0;
         _allTypes = _doc.Selector != null;
+        _viewIndex = -1;
         FillLayoutBox();
         LoadRedefines();
         RebuildColumns();
@@ -345,8 +347,12 @@ public sealed class MainForm : Form
     {
         _layoutBox.Items.Clear();
         if (_doc == null) return;
-        if (_doc.Selector != null) _layoutBox.Items.Add("全種別（先頭の解釈で表示）");
-        foreach (var l in _doc.Layouts.Layouts) _layoutBox.Items.Add(l.Name);
+        if (_doc.Selector != null)
+        {
+            _layoutBox.Items.Add("全種別（先頭の解釈で表示）");
+            foreach (var v in _doc.Selector.Views) _layoutBox.Items.Add(v.Label);
+        }
+        else foreach (var l in _doc.Layouts.Layouts) _layoutBox.Items.Add(l.Name);
         _suppressLayoutEvent = true;
         _layoutBox.SelectedIndex = 0;
         _suppressLayoutEvent = false;
@@ -360,10 +366,11 @@ public sealed class MainForm : Form
         int idx = _layoutBox.SelectedIndex;
         if (_doc.Selector != null)
         {
-            _allTypes = idx == 0;
-            _layoutIndex = Math.Max(0, idx - 1);
+            _allTypes = idx <= 0;
+            _viewIndex = _allTypes ? -1 : idx - 1;
+            _layoutIndex = _allTypes ? 0 : _doc.Selector.Views[_viewIndex].LayoutIndex;
         }
-        else { _allTypes = false; _layoutIndex = Math.Max(0, idx); }
+        else { _allTypes = false; _viewIndex = -1; _layoutIndex = Math.Max(0, idx); }
         LoadRedefines();
         RebuildColumns();
         if (_doc.Selector != null)
@@ -373,6 +380,11 @@ public sealed class MainForm : Form
         }
     }
 
+    /// <summary>選んでいる種別が強制する REDEFINES の選択（なければ空）。</summary>
+    private IReadOnlyDictionary<int, int> ForcedRedefines =>
+        _doc?.Selector != null && !_allTypes && _viewIndex >= 0 && _viewIndex < _doc.Selector.Views.Count
+            ? _doc.Selector.Views[_viewIndex].Redefines : new Dictionary<int, int>();
+
     private RecordLayout? CurrentLayout => _doc?.Layouts.Layouts.Count > 0 ? _doc.Layouts.Layouts[Math.Min(_layoutIndex, _doc.Layouts.Layouts.Count - 1)] : null;
 
     private void LoadRedefines()
@@ -380,12 +392,16 @@ public sealed class MainForm : Form
         _redefines = new Dictionary<int, int>();
         foreach (var kv in _pair.RedefinesSelection)
             if (kv.Key / 1000 == _layoutIndex) _redefines[kv.Key % 1000] = kv.Value;
+        // 種別の規則で REDEFINES の定義が決まっていれば、それを優先する
+        foreach (var kv in ForcedRedefines) _redefines[kv.Key] = kv.Value;
     }
 
     private void SaveRedefines()
     {
         foreach (var k in _pair.RedefinesSelection.Keys.Where(k => k / 1000 == _layoutIndex).ToList()) _pair.RedefinesSelection.Remove(k);
-        foreach (var kv in _redefines) _pair.RedefinesSelection[_layoutIndex * 1000 + kv.Key] = kv.Value;
+        var forced = ForcedRedefines;
+        foreach (var kv in _redefines)
+            if (!forced.ContainsKey(kv.Key)) _pair.RedefinesSelection[_layoutIndex * 1000 + kv.Key] = kv.Value; // 規則で決まる分は保存しない
     }
 
     private void RebuildColumns()
@@ -539,8 +555,8 @@ public sealed class MainForm : Form
             }
             if (_doc.Selector != null)
             {
-                int li = _doc.Selector.Select(rec);
-                caption += li >= 0 ? $"   種別: {_doc.Layouts.Layouts[li].Name}" : "   種別: 規則に当てはまらない";
+                int vi = _doc.Selector.SelectView(rec);
+                caption += vi >= 0 ? $"   種別: {_doc.Selector.Views[vi].Label}" : "   種別: 規則に当てはまらない";
             }
             _hex.Show(rec, col?.Field.Offset ?? 0, col?.Field.Length ?? 0, caption);
         }
@@ -592,9 +608,9 @@ public sealed class MainForm : Form
     {
         if (_doc == null) return;
         var conds = _filter.GetConditions();
-        int? layoutIndex = _doc.Selector != null && !_allTypes ? _layoutIndex : null;
-        if (conds.Count == 0 && layoutIndex == null) { ClearView(); return; }
-        if (!FilterPredicate.TryCompile(conds, new FilterOptions(_filter.TrimTrailingSpaces, layoutIndex), _doc, out var pred, out var err))
+        int? viewIndex = CurrentViewFilter;
+        if (conds.Count == 0 && viewIndex == null) { ClearView(); return; }
+        if (!FilterPredicate.TryCompile(conds, new FilterOptions(_filter.TrimTrailingSpaces, ViewIndex: viewIndex), _doc, out var pred, out var err))
         {
             _filter.SetStatus(err ?? "条件を確認してください", true);
             return;
@@ -602,7 +618,7 @@ public sealed class MainForm : Form
         _filterCts?.Cancel();
         _filterCts = new CancellationTokenSource();
         _view = FilterRunner.Start(_doc, pred!, _filterCts.Token);
-        _viewLabel = conds.Count == 0 ? $"種別 {CurrentLayout?.Name} のみ" : "絞り込み結果";
+        _viewLabel = conds.Count == 0 ? $"種別 {_doc.Selector!.Views[_viewIndex].Label} のみ" : "絞り込み結果";
         _filter.SetRunning(true);
         _grid.RowCount = 0;
         UpdateUi();
@@ -610,13 +626,15 @@ public sealed class MainForm : Form
         UpdateViewStatus();
     }
 
+    private int? CurrentViewFilter => _doc?.Selector != null && !_allTypes && _viewIndex >= 0 ? _viewIndex : null;
+
     private void FilterByFocusedValue()
     {
         var col = FocusedColumn();
         if (_doc == null || col == null || ViewCount == 0) return;
         var text = _doc.GetCell(MapRow(_grid.FocusRow), col).Text;
         var conds = new List<FilterCondition> { new(col, text.Length == 0 ? FilterOp.IsBlank : FilterOp.Equals, text) };
-        if (!FilterPredicate.TryCompile(conds, new FilterOptions(true, _doc.Selector != null && !_allTypes ? _layoutIndex : null), _doc, out var pred, out var err))
+        if (!FilterPredicate.TryCompile(conds, new FilterOptions(true, ViewIndex: CurrentViewFilter), _doc, out var pred, out var err))
         { _filter.SetStatus(err ?? "", true); return; }
         _filterCts?.Cancel();
         _filterCts = new CancellationTokenSource();
@@ -643,6 +661,7 @@ public sealed class MainForm : Form
             _layoutBox.SelectedIndex = 0;
             _suppressLayoutEvent = false;
             _allTypes = true;
+            _viewIndex = -1;
             _layoutIndex = 0;
             LoadRedefines();
             RebuildColumns();
@@ -923,6 +942,7 @@ public sealed class MainForm : Form
         _pair.Rules = dlg.Rules;
         ApplySelector();
         _allTypes = true;
+        _viewIndex = -1;
         _layoutIndex = 0;
         ClearView();
         FillLayoutBox();
@@ -1072,9 +1092,12 @@ public sealed class MainForm : Form
     }
     internal void DevRule(string field, string value, string layoutName)
     {
-        _pair.Rules.Add(new LayoutRule(field, value, layoutName));
+        // "01名:定義名" で REDEFINES の定義も指定できる
+        var parts = layoutName.Split(':', 2);
+        _pair.Rules.Add(new LayoutRule(field, value, parts[0], parts.Length > 1 ? parts[1] : null));
         ApplySelector();
         _allTypes = true;
+        _viewIndex = -1;
         _layoutIndex = 0;
         FillLayoutBox();
         LoadRedefines();

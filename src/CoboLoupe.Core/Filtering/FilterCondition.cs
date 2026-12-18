@@ -11,8 +11,11 @@ namespace CoboLoupe.Core.Filtering
 
     public sealed record FilterCondition(ColumnDef Column, FilterOp Op, string Value, string? Value2 = null);
 
-    /// <summary>TrimTrailingSpaces：文字項目の比較で末尾の空白を無視する。LayoutIndex：種別で絞り込み（DataDocument.Selector で判定）。</summary>
-    public sealed record FilterOptions(bool TrimTrailingSpaces = true, int? LayoutIndex = null);
+    /// <summary>
+    /// TrimTrailingSpaces：文字項目の比較で末尾の空白を無視する。
+    /// LayoutIndex：01 の種別で絞り込み。ViewIndex：切り替え規則の種別（Selector.Views の添字）で絞り込み。どちらも DataDocument.Selector で判定。
+    /// </summary>
+    public sealed record FilterOptions(bool TrimTrailingSpaces = true, int? LayoutIndex = null, int? ViewIndex = null);
 
     public static class FilterOpText
     {

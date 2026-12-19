@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using CoboLoupe.Core.Data;
 using CoboLoupe.Core.Editing;
 using CoboLoupe.Core.Export;
@@ -30,6 +31,11 @@ namespace CoboLoupe.Core.Compare
         }
 
         public IReadOnlyList<ColumnDef> Columns => _cols;
+
+        public const string StaleText = "A の行を追加・削除したため、この結果は古くなりました。比べ直してください";
+
+        /// <summary>比べた後に A の行を追加・削除した（違いの行番号がずれている）。表には何も出さない。</summary>
+        public bool IsStale => _a.Edits.StructureVersion != _r.AStructureVersion;
         public long RowCount => _r.Count;
 
         private (byte[]? A, byte[]? B) Records(long i)
@@ -59,7 +65,7 @@ namespace CoboLoupe.Core.Compare
 
         public string RowHeader(long i)
         {
-            if (i < 0 || i >= RowCount) return "";
+            if (i < 0 || i >= RowCount || IsStale) return "";
             var e = _r.Get(i);
             switch (e.Kind)
             {
@@ -74,7 +80,7 @@ namespace CoboLoupe.Core.Compare
         /// <summary>メイン画面で移動する先（A の行番号）。追加の行は null。</summary>
         public long? ARowOf(long i)
         {
-            if (i < 0 || i >= RowCount) return null;
+            if (i < 0 || i >= RowCount || IsStale) return null;
             var e = _r.Get(i);
             return e.ARow >= 0 ? e.ARow : (long?)null;
         }
@@ -83,7 +89,7 @@ namespace CoboLoupe.Core.Compare
 
         public CellView GetCell(long i, int col)
         {
-            if (i < 0 || i >= RowCount || col < 0 || col >= _cols.Count) return default;
+            if (i < 0 || i >= RowCount || col < 0 || col >= _cols.Count || IsStale) return new CellView("", null, CellFlags.None);
             var e = _r.Get(i);
             var f = _cols[col].Field;
             var (a, b) = Records(i);
@@ -100,7 +106,7 @@ namespace CoboLoupe.Core.Compare
 
         public string? GetTooltip(long i, int col)
         {
-            if (i < 0 || i >= RowCount || col < 0 || col >= _cols.Count) return null;
+            if (i < 0 || i >= RowCount || col < 0 || col >= _cols.Count || IsStale) return null;
             var e = _r.Get(i);
             if (e.Kind != DiffKind.Changed) return null;
             var f = _cols[col].Field;
@@ -115,6 +121,7 @@ namespace CoboLoupe.Core.Compare
         {
             get
             {
+                if (IsStale) return StaleText;
                 var s = $"同じ {_r.SameCount:N0} 件・変更 {_r.ChangedCount:N0} 件・追加（B だけ）{_r.AddedCount:N0} 件・削除（A だけ）{_r.DeletedCount:N0} 件";
                 if (!_r.IsFinished) s += $"（比較中 {_r.Scanned * 100 / Math.Max(1, _r.Total)}%）";
                 else if (_r.Error != null) s += "　" + _r.Error;
@@ -124,14 +131,31 @@ namespace CoboLoupe.Core.Compare
             }
         }
 
-        /// <summary>違いの一覧を CSV で書く（種類・A 行番号・B 行番号・表示中の各列。変更で違うセルは「A の値 → B の値」）。</summary>
-        public void WriteCsv(TextWriter w)
+        /// <summary>
+        /// 違いの一覧を CSV で書く（種類・A 行番号・B 行番号・表示中の各列。変更で違うセルは「A の値 → B の値」）。
+        /// 別スレッドから呼んでよい（このインスタンスを画面と共有しないこと）。A を読む間は閉じさせず、A を閉じ始めたら止める。
+        /// B は呼び出し側が、これが返るまで閉じないこと。
+        /// </summary>
+        public void WriteCsv(TextWriter w, CancellationToken ct = default)
+        {
+            using (_a.AcquireReader())
+            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _a.Closing))
+                WriteCsvCore(w, linked.Token);
+        }
+
+        private void WriteCsvCore(TextWriter w, CancellationToken ct)
         {
             const char d = ',';
+            ct.ThrowIfCancellationRequested();
             w.WriteLine(string.Join(",", new[] { "種類", "A 行番号", "B 行番号" }.Concat(_cols.Select(c => CsvExporter.Quote(c.DisplayName, d)))));
             long n = RowCount;
             for (long i = 0; i < n; i++)
             {
+                if ((i & 1023) == 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (IsStale) throw new InvalidOperationException(StaleText);
+                }
                 var e = _r.Get(i);
                 var (a, b) = Records(i);
                 var cells = new List<string>

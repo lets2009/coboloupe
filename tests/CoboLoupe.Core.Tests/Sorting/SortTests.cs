@@ -106,4 +106,43 @@ public class SortTests
             Assert.True(ex is OperationCanceledException || ex.InnerException is OperationCanceledException);
         }
     }
+
+    /// <summary>件数を数え終わるまで 1 件しか見せない（行順ファイルの索引作成中のまね）。</summary>
+    private sealed class SlowCountSource : IRecordSource
+    {
+        private readonly IRecordSource _in;
+        private volatile bool _final;
+        public SlowCountSource(IRecordSource inner) { _in = inner; }
+        public void Finish() { _final = true; CountChanged?.Invoke(this, EventArgs.Empty); }
+        public string Path => _in.Path;
+        public FileFormat Format => _in.Format;
+        public int RecordLength => _in.RecordLength;
+        public long Count => _final ? _in.Count : 1;
+        public bool IsCountFinal => _final;
+        public long TrailingBytes => _in.TrailingBytes;
+        public byte[] Newline => _in.Newline;
+        public bool HasEofMarker => _in.HasEofMarker;
+        public bool LastLineHasNewline => _in.LastLineHasNewline;
+        public int GetRecordLength(long index) => _in.GetRecordLength(index);
+        public int ReadRecord(long index, Span<byte> buffer) => _in.ReadRecord(index, buffer);
+        public bool IsLongLine(long index) => _in.IsLongLine(index);
+        public byte[] ReadTrailingBytes() => _in.ReadTrailingBytes();
+        public int TerminatorLength(long index) => _in.TerminatorLength(index);
+        public event EventHandler? CountChanged;
+        public void Dispose() => _in.Dispose();
+    }
+
+    [Fact] public void WholeFile_WaitsForIndexing()
+    {
+        using var f = new TempFile(new[] { Rec("C", Zero, "000"), Rec("A", Zero, "000"), Rec("B", Zero, "000") }.SelectMany(r => r).ToArray());
+        var set = CoboLoupe.Core.Layout.LayoutSet.FromCopybook(CoboLoupe.Core.Copybook.CopybookParser.Parse(Cpy, "t.cpy", _ => null));
+        var src = new SlowCountSource(RecordSourceFactory.Open(f.Path, FileFormat.Fixed, set.MaxLength));
+        using var d = new DataDocument(src, set);
+        Assert.Equal(1, d.RowCount);
+        var t = RowSorter.SortAsync(d, null, d.RowCount, new[] { new SortKey(d.Col("K")) }, null, CancellationToken.None);
+        Thread.Sleep(100);
+        src.Finish();
+        var r = t.Result;
+        Assert.Equal(new long[] { 1, 2, 0 }, Enumerable.Range(0, (int)r.Count).Select(i => r.GetRow(i)).ToArray());
+    }
 }

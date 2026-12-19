@@ -38,6 +38,8 @@ namespace CoboLoupe.Core.Compare
         /// <summary>キーの順番違反などで止めたときの説明。</summary>
         public string? Error { get; private set; }
         public bool IsFinished => _done.IsSet;
+        /// <summary>比べ始めたときの A の行の並び（EditSet.StructureVersion）。行の追加・削除で結果は古くなる。</summary>
+        public int AStructureVersion { get; internal set; }
         public event EventHandler? Updated;
 
         public DiffEntry Get(long i)

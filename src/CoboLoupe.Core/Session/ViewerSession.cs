@@ -430,6 +430,26 @@ namespace CoboLoupe.Core.Session
             return Math.Max(0, Math.Min(count - 1, target));
         }
 
+        /// <summary>元の行番号が今の表示の何行目か。表示に無ければ -1（絞り込み・並べ替え中）。</summary>
+        public long FindInView(long docRow)
+        {
+            if (_doc == null || docRow < 0) return -1;
+            if (_view == null) return docRow < _doc.RowCount ? docRow : -1;
+            if (_sortActive)
+            {
+                for (long i = 0; i < _view.Count; i++) if (_view.GetRow(i) == docRow) return i;
+                return -1;
+            }
+            long lo = 0, hi = _view.Count - 1;
+            while (lo <= hi)
+            {
+                long mid = (lo + hi) / 2, r = _view.GetRow(mid);
+                if (r == docRow) return mid;
+                if (r < docRow) lo = mid + 1; else hi = mid - 1;
+            }
+            return -1;
+        }
+
         // ================= 絞り込み =================
 
         /// <summary>条件で絞り込みを始める。条件がなく種別も選んでいなければ解除。条件が正しくなければエラー文を返す。</summary>
@@ -626,6 +646,11 @@ namespace CoboLoupe.Core.Session
                 _filterStatus = ("並べ替えを中止しました", false);
                 return SessionChange.Status;
             }
+            if (t.Exception?.InnerException is InvalidOperationException tooMany)
+            {
+                _filterStatus = (tooMany.Message, true);
+                return SessionChange.Status;
+            }
             if (t.IsFaulted)
             {
                 _filterStatus = ("並べ替えのエラー: " + (t.Exception?.InnerException?.Message ?? ""), true);
@@ -664,15 +689,18 @@ namespace CoboLoupe.Core.Session
             _lastStructureVersion = _doc.Edits.StructureVersion;
             if (_editedOnly)
             {
+                ResetSort(); // 作り直すと元の順に戻るので、並べ替えは解除する
                 // 「編集した行だけ」は編集のたびに作り直す（行の追加・削除で行番号がずれても追従する）
                 _view = FilterResult.FromRows(_doc.Edits.EditedRowNumbers(), _doc.RowCount);
             }
-            else if (structural && _view != null)
+            else if (structural && (_view != null || _sortTask != null))
             {
-                // 行の追加・削除で行番号がずれたので、絞り込みを解除する
+                // 行の追加・削除で行番号がずれたので、絞り込み・並べ替え（実行中も）を解除する
                 bool wasTypeView = !_allTypes;
+                bool sorting = _sortActive || _sortTask != null;
+                bool filtered = _view != null && (!_sortActive || _unsorted != null);
                 ClearView();
-                _filterStatus = ("行の追加・削除をしたので、絞り込みを解除しました", false);
+                _filterStatus = ($"行の追加・削除をしたので、{(filtered && sorting ? "絞り込みと並べ替え" : sorting ? "並べ替え" : "絞り込み")}を解除しました", false);
                 if (wasTypeView) change |= SessionChange.Columns;
             }
             return change;

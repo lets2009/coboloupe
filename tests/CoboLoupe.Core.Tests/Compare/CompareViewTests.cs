@@ -81,4 +81,48 @@ public class CompareViewTests
             "追加,,2,003,ccccc",
         }, w.ToString().TrimEnd('\n').Split('\n'));
     }
+
+    // ---- レビューの指摘 ----
+    /// <summary>最初の書き込みで止まる TextWriter（書き出しの途中を作る）。</summary>
+    private sealed class BlockingWriter : TextWriter
+    {
+        public readonly ManualResetEventSlim Entered = new(false), Release = new(false);
+        public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
+        public override void Write(char value) { Entered.Set(); Release.Wait(); }
+        public override void Write(string? value) { Entered.Set(); Release.Wait(); }
+    }
+
+    [Fact] public void Csv_HoldsALease_AndStopsWhenAIsClosed()
+    {
+        using var p = MakePair();
+        var v = View(p);
+        var w = new BlockingWriter();
+        var export = Task.Run(() => v.WriteCsv(w, CancellationToken.None));
+        Assert.True(w.Entered.Wait(TimeSpan.FromSeconds(10)));
+        var close = Task.Run(() => p.A.Dispose());
+        Assert.False(close.Wait(300)); // 書き出しが読み終わるまで A は閉じない
+        w.Release.Set();
+        Assert.True(close.Wait(TimeSpan.FromSeconds(10)));
+        var ex = Assert.ThrowsAny<Exception>(() => { export.Wait(); });
+        Assert.True(ex.InnerException is OperationCanceledException, ex.ToString());
+    }
+
+    [Fact] public void Csv_Cancel_Throws()
+    {
+        using var p = MakePair();
+        var v = View(p);
+        Assert.Throws<OperationCanceledException>(() => v.WriteCsv(new StringWriter(), new CancellationToken(true)));
+    }
+
+    [Fact] public void RowsDeletedFromA_MakeResultStale_WithoutThrowing()
+    {
+        using var p = MakePair();
+        var v = View(p);
+        p.A.DeleteRows(new long[] { 2 });
+        Assert.True(v.IsStale);
+        Assert.Equal("", v.GetCell(1, 1).Text);
+        Assert.Null(v.GetTooltip(0, 1));
+        Assert.Null(v.ARowOf(1));
+        Assert.StartsWith("A の行を追加・削除したため、この結果は古くなりました。比べ直してください", v.Summary);
+    }
 }

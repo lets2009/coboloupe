@@ -30,6 +30,8 @@ public sealed class CompareWindow : Window
     private readonly Button _stop = new() { Content = "中止" };
     private readonly Button _csv = new() { Content = "違いを CSV に書き出す…" };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private readonly CancellationTokenSource _exportCts = new();
+    private Task? _export;
 
     public CompareResult Result => _result;
 
@@ -94,11 +96,18 @@ public sealed class CompareWindow : Window
     private void Refresh()
     {
         if (_grid.RowCount != _view.RowCount) _grid.RowCount = _view.RowCount;
-        _summary.Text = _view.Summary + (_result.IsFinished && _view.RowCount == 0 && _result.IsComplete ? "　違いはありません" : "");
-        _summary.Foreground = _result.Error != null || _result.StoppedAtLimit ? Brushes.Firebrick : Brushes.Black;
+        _summary.Text = _view.Summary + (!_view.IsStale && _result.IsFinished && _view.RowCount == 0 && _result.IsComplete ? "　違いはありません" : "");
+        _summary.Foreground = _view.IsStale || _result.Error != null || _result.StoppedAtLimit ? Brushes.Firebrick : Brushes.Black;
         _stop.IsEnabled = !_result.IsFinished;
-        _csv.IsEnabled = _view.RowCount > 0;
+        _csv.IsEnabled = _view.RowCount > 0 && !_view.IsStale && _export == null;
         if (_result.IsFinished) { _timer.Stop(); _grid.InvalidateData(); }
+    }
+
+    /// <summary>A を編集したときに呼ぶ（行の追加・削除で結果が古くなったら、そう表示する）。</summary>
+    public void OnAChanged()
+    {
+        Refresh();
+        _grid.InvalidateData();
     }
 
     private async Task ExportCsv()
@@ -127,24 +136,38 @@ public sealed class CompareWindow : Window
         try
         {
             _csv.IsEnabled = false;
-            // 書き出しは別スレッドで、表示用とは別の窓口から読む（表示のキャッシュと競合させない）
+            // 書き出しは別スレッドで、表示用とは別の窓口から読む（表示のキャッシュと競合させない）。
+            // 閉じるときは止めてから B を閉じる（Shutdown）
             var view = new CompareView(_result, _a, _b, _cols, DisplayMode.Text);
-            await Task.Run(() =>
+            var token = _exportCts.Token;
+            _export = Task.Run(() =>
             {
                 using var w = new StreamWriter(path, false, new UTF8Encoding(true)) { NewLine = "\r\n" };
-                view.WriteCsv(w);
+                view.WriteCsv(w, token);
             });
+            await _export;
             await MessageDialog.Show(this, $"{_view.RowCount:N0} 件の違いを書き出しました。\n{path}", Title!);
         }
-        catch (Exception ex) { await MessageDialog.Show(this, "書き出せませんでした。\n" + ex.Message, Title!); }
-        finally { _csv.IsEnabled = true; }
+        catch (OperationCanceledException) { /* 閉じた・A を閉じた */ }
+        catch (ObjectDisposedException) { /* A を閉じた */ }
+        catch (Exception ex) { if (IsVisible) await MessageDialog.Show(this, "書き出せませんでした。\n" + ex.Message, Title!); }
+        finally { _export = null; if (IsVisible) Refresh(); }
     }
 
     private void Shutdown()
     {
         _timer.Stop();
         _cts.Cancel();
-        _result.Wait(TimeSpan.FromSeconds(10));
-        _b.Dispose();
+        _exportCts.Cancel();
+        // 比較と書き出しが B を読み終わってから閉じる（画面は待たせない）
+        var export = _export;
+        var result = _result;
+        var b = _b;
+        Task.Run(() =>
+        {
+            result.Wait(Timeout.InfiniteTimeSpan);
+            try { export?.Wait(); } catch { /* 止めた書き出しの例外は捨てる */ }
+            b.Dispose();
+        });
     }
 }

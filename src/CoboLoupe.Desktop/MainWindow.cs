@@ -520,10 +520,19 @@ public sealed class MainWindow : Window
         var cts = new CancellationTokenSource();
         var result = CoboLoupe.Core.Compare.DataComparer.Start(_s.Doc, b, keys, cts.Token);
         _compare = new CompareWindow(Path.GetFileName(_s.DataPath), path, _s.Doc, b, result, cts, _s.Columns, _s.Mode,
-            _grid.GridFontFamily, _grid.GridFontSize, row => { Activate(); GoToRow(row); });
+            _grid.GridFontFamily, _grid.GridFontSize, GoToFromCompare);
         _compare.Closed += (w, _) => { if (ReferenceEquals(_compare, w)) _compare = null; };
         _compare.Show(this);
         return null;
+    }
+
+    /// <summary>比較の画面から A の行へ。今の表示（絞り込み・並べ替え）に無い行なら、表示を解除してから移動する。</summary>
+    private void GoToFromCompare(long docRow)
+    {
+        Activate();
+        if (_s.Doc == null) return;
+        if (_s.FindInView(docRow) < 0) { ClearView(); _filter.SetStatus("比較の画面から移動するため、絞り込み・並べ替えを解除しました"); }
+        GoToRow(docRow);
     }
 
     private void CloseCompare()
@@ -607,6 +616,8 @@ public sealed class MainWindow : Window
     {
         var ch = _s.OnEditsChanged();
         if ((ch & SessionChange.Columns) != 0) { FillLayoutBox(); RefreshColumns(); }
+        UpdateSortMarks();
+        _compare?.OnAChanged();
         _grid.RowCount = _s.ViewCount;
         _grid.InvalidateData();
         SyncFilterStatus();

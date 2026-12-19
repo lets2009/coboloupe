@@ -22,7 +22,7 @@ namespace CoboLoupe.Core.Compare
         /// <param name="keys">null か空なら行の順番どおり。Descending は使わない（常に昇順として突き合わせる）。</param>
         public static CompareResult Start(DataDocument a, IRecordSource b, IReadOnlyList<SortKey>? keys, CancellationToken ct, long maxDiffs = MaxDiffs)
         {
-            var result = new CompareResult();
+            var result = new CompareResult { AStructureVersion = a.Edits.StructureVersion };
             IDisposable lease;
             try { lease = a.AcquireReader(); }
             catch (ObjectDisposedException) { result.Finish(true, false, null); return result; }

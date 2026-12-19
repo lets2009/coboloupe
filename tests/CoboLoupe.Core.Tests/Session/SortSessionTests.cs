@@ -133,4 +133,43 @@ public class SortSessionTests
         Assert.Empty(s.SortKeys);
         Assert.Null(s.View);
     }
+
+    // ---- レビューの指摘 ----
+    [Fact] public void StructuralEdit_WhileWholeFileSortRuns_CancelsIt()
+    {
+        using var s = OpenSample();
+        Assert.Null(s.ToggleSort(Col(s, "D-KINGAKU"))); // Tick 前なので並べ替えは実行中の扱い
+        s.Doc!.DuplicateRow(0);
+        s.OnEditsChanged();
+        WaitSort(s);
+        Assert.Empty(s.SortKeys);
+        Assert.Null(s.View);
+        Assert.Equal(4, s.ViewCount);
+    }
+
+    [Fact] public void EditedOnly_Sorted_EditResetsSort()
+    {
+        using var s = OpenSample();
+        var kin = s.VisibleColumns[Col(s, "D-KINGAKU")];
+        Assert.True(s.Doc!.TrySetCell(0, kin, "1", out _));
+        Assert.True(s.Doc.TrySetCell(2, kin, "2", out _));
+        s.OnEditsChanged();
+        s.ToggleEditedOnly();
+        Assert.Null(s.Sort(new[] { new SortKey(kin, true) })); WaitSort(s);
+        Assert.Equal(new long[] { 2, 0 }, Rows(s));
+        Assert.True(s.Doc.TrySetCell(1, kin, "3", out _));
+        s.OnEditsChanged();
+        Assert.Empty(s.SortKeys);
+        Assert.Equal(new long[] { 0, 1, 2 }, Rows(s));
+        Assert.DoesNotContain("並べ替え", s.StatusView);
+    }
+
+    [Fact] public void FindInView_IsExact()
+    {
+        using var s = OpenSample();
+        Assert.Equal(1, s.FindInView(1));
+        Assert.Null(s.RunFilter(new[] { NotK002(s) }, true)); WaitView(s);
+        Assert.Equal(-1, s.FindInView(1));
+        Assert.Equal(1, s.FindInView(2));
+    }
 }

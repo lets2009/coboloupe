@@ -35,13 +35,23 @@ namespace CoboLoupe.Core.Sorting
             {
                 using (lease)
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, doc.Closing))
-                    return Run(doc, rowSelector, (int)count, keyList, progress, linked.Token);
+                    return Run(doc, rowSelector, count, keyList, progress, linked.Token);
             });
         }
 
-        private static FilterResult Run(DataDocument doc, Func<long, long>? sel, int n, List<SortKey> keys, IProgress<double>? progress, CancellationToken ct)
+        private static FilterResult Run(DataDocument doc, Func<long, long>? sel, long count, List<SortKey> keys, IProgress<double>? progress, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            if (sel == null)
+            {
+                // 全件を並べるときは、行順ファイルの件数を数え終わるのを待ってから全件を対象にする
+                while (!doc.Source.IsCountFinal) { ct.ThrowIfCancellationRequested(); Thread.Sleep(20); }
+                doc.Edits.SourceCountGrew(doc.Source.Count);
+                count = doc.RowCount;
+                var tooMany = CheckSize(count, keys);
+                if (tooMany != null) throw new InvalidOperationException(tooMany);
+            }
+            int n = (int)count;
             int w = SortKeyEncoder.Width(keys);
             var rows = new long[n];
             var keyBytes = new byte[(long)n * w];

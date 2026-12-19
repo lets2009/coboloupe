@@ -11,7 +11,7 @@ namespace CoboLoupe.Desktop;
 
 /// <summary>
 /// 起動時の画面づくりと、開発用の自動操作:
-/// CoboLoupe &lt;データ&gt; &lt;コピー句&gt; [--mode text|hex|both] [--filter 項目 演算子 値] [--filter-or 項目 演算子 値] [--sort 項目[:desc]] [--edit 行 項目 値] [--goto 行]
+/// CoboLoupe &lt;データ&gt; &lt;コピー句&gt; [--mode text|hex|both] [--filter 項目 演算子 値] [--filter-or 項目 演算子 値] [--sort 項目[:desc]] [--compare 相手 [キー,キー]] [--compare-shot png] [--compare-dialog-shot 相手 png] [--edit 行 項目 値] [--goto 行]
 /// [--rule 項目 値 01名[:定義名]] [--layout n] [--redefines g alt] [--copy-to txt] [--xlsx path] [--save path]
 /// [--screenshot png] [--open-dialog-shot png]
 /// </summary>
@@ -26,6 +26,7 @@ internal static class Startup
         var steps = new List<Func<Task>>();
         var log = new List<string>();
         var sortKeys = new List<(string, bool)>();
+        string? compareShot = null;
         Func<Task> Sync(Action a) => () => { a(); return Task.CompletedTask; };
         for (int i = 0; i < args.Length; i++)
         {
@@ -48,6 +49,33 @@ internal static class Startup
                 string col = args[++i], op = args[++i], val = args[++i];
                 var fop = op switch { "!=" => FilterOp.NotEquals, "^" => FilterOp.StartsWith, "~" => FilterOp.Contains, ">=" => FilterOp.GreaterOrEqual, "<=" => FilterOp.LessOrEqual, _ => FilterOp.Equals };
                 steps.Add(Sync(() => log.Add("filter-or: " + (form.DevFilterOr(col, fop, val) ?? "ok"))));
+            }
+            else if (a == "--compare" && i + 1 < args.Length)
+            {
+                string path = args[++i];
+                var keys = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i].Split(',').ToList() : new List<string>();
+                steps.Add(Sync(() => log.Add("compare: " + (form.DevCompare(path, keys) ?? "ok"))));
+            }
+            else if (a == "--compare-dialog-shot" && i + 2 < args.Length)
+            {
+                string other = args[++i], png = args[++i];
+                compareShot = png;
+                steps.Add(async () =>
+                {
+                    var dlg = form.DevCompareDialog(other, new[] { "D-KOKYAKU-CD" });
+                    await Task.Delay(1200);
+                    if (dlg != null) { Save(dlg, png); dlg.Close(); }
+                });
+            }
+            else if (a == "--compare-shot" && i + 1 < args.Length)
+            {
+                compareShot = args[++i];
+                steps.Add(async () =>
+                {
+                    if (form.DevCompareWindow is not { } w) { log.Add("compare-shot: 比較の画面がありません"); return; }
+                    await Task.Delay(1200);
+                    Save(w, compareShot);
+                });
             }
             else if (a == "--sort" && i + 1 < args.Length)
             {
@@ -140,6 +168,7 @@ internal static class Startup
             if (steps.Count > 0) log.Add("status: " + form.DevStatus);
             if (log.Count > 0) Console.Error.WriteLine(string.Join(Environment.NewLine, log));
             if (shot != null && log.Count > 0) File.WriteAllLines(Path.ChangeExtension(shot, ".log"), log);
+            if (shot == null && compareShot != null) form.ForceClose();
             if (shot != null)
             {
                 await Task.Delay(800);

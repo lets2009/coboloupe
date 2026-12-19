@@ -79,6 +79,13 @@ public sealed class VirtualGrid : Grid
     public event EventHandler<int>? ColumnWidthChanged;
     /// <summary>修飾キーなしで列見出しをクリックした（ドラッグで別の列へ動かさずに離した）。</summary>
     public event EventHandler<int>? ColumnHeaderClicked;
+    /// <summary>読み取り専用のとき、行（セルか行見出し）をダブルクリックした。</summary>
+    public event EventHandler<long>? RowActivated;
+
+    /// <summary>編集させない（比較結果など）。</summary>
+    public bool IsReadOnly { get; set; }
+    /// <summary>行見出しの最小の幅（px）。行見出しに長い文言を出すとき。</summary>
+    public double RowHeaderMinWidth { get; set; }
     /// <summary>右クリック。引数は表の中の位置。</summary>
     public event EventHandler<Point>? CellContextMenuRequested;
 
@@ -165,7 +172,7 @@ public sealed class VirtualGrid : Grid
     public double LineHeight => _surface.LineHeight;
     public double RowHeight => LineHeight * (_twoLine ? 2 : 1);
     private double HeaderHeight => LineHeight + 2;
-    private double RowHeaderWidth => Math.Max(60, _surface.MeasureWidth(new string('0', Math.Max(6, _rowCount.ToString().Length + 1))) + 12);
+    private double RowHeaderWidth => Math.Max(Math.Max(60, RowHeaderMinWidth), _surface.MeasureWidth(new string('0', Math.Max(6, _rowCount.ToString().Length + 1))) + 12);
     private double DataTop => HeaderHeight;
     private double DataLeft => RowHeaderWidth;
     private double DataWidth => Math.Max(0, _surface.Bounds.Width - DataLeft);
@@ -397,6 +404,7 @@ public sealed class VirtualGrid : Grid
         }
         if (!props.IsLeftButtonPressed) return;
         e.Handled = true;
+        if (e.ClickCount == 2 && h.Row >= 0 && !h.InHeader && IsReadOnly) { RowActivated?.Invoke(this, h.Row); return; }
         if (e.ClickCount == 2 && h.Row >= 0 && h.Col >= 0 && !h.InHeader) { BeginEdit(null); return; }
         if (h.InHeader && h.Col >= 0)
         {
@@ -541,7 +549,7 @@ public sealed class VirtualGrid : Grid
 
     public void BeginEdit(string? initialText)
     {
-        if (_rowCount == 0 || _cols.Count == 0) return;
+        if (IsReadOnly || _rowCount == 0 || _cols.Count == 0) return;
         SelectCell(FocusRow, FocusCol);
         var rect = CellRect(FocusRow, FocusCol);
         _editRow = FocusRow; _editCol = FocusCol;
@@ -622,6 +630,9 @@ public sealed class VirtualGrid : Grid
         private static readonly IPen FocusBorder = new Pen(new SolidColorBrush(Color.FromRgb(30, 100, 200)), 2);
         private static readonly IBrush ErrorBack = new SolidColorBrush(Color.FromRgb(255, 220, 220));
         private static readonly IBrush EditedBack = new SolidColorBrush(Color.FromRgb(255, 245, 190));
+        private static readonly IBrush DiffBack = new SolidColorBrush(Color.FromRgb(255, 236, 150));
+        private static readonly IBrush AddedBack = new SolidColorBrush(Color.FromRgb(214, 240, 214));
+        private static readonly IBrush DeletedBack = new SolidColorBrush(Color.FromRgb(250, 214, 214));
         private static readonly IBrush MarkBack = new SolidColorBrush(Color.FromRgb(255, 200, 120));
         private static readonly IBrush Fore = Brushes.Black;
         private static readonly IBrush SortMarkFore = new SolidColorBrush(Color.FromRgb(30, 90, 180));
@@ -717,6 +728,9 @@ public sealed class VirtualGrid : Grid
                         if (sel) g.FillRectangle(SelBack, rect);
                         else if ((cell.Flags & CellFlags.Error) != 0) g.FillRectangle(ErrorBack, rect);
                         else if ((cell.Flags & CellFlags.Edited) != 0) g.FillRectangle(EditedBack, rect);
+                        else if ((cell.Flags & CellFlags.Diff) != 0) g.FillRectangle(DiffBack, rect);
+                        else if ((cell.Flags & CellFlags.Added) != 0) g.FillRectangle(AddedBack, rect);
+                        else if ((cell.Flags & CellFlags.Deleted) != 0) g.FillRectangle(DeletedBack, rect);
                         double inner = col.Width - 8;
                         if (inner > 0 && cell.Text.Length > 0)
                         {

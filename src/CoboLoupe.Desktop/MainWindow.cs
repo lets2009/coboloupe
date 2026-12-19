@@ -37,7 +37,7 @@ public sealed class MainWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly ContextMenu _cellMenu = new();
     private MenuItem _miUndo = null!, _miRedo = null!, _miEditedOnly = null!, _miShowFiller = null!, _miExtract = null!, _miSave = null!,
-                     _miCsv = null!, _miXlsx = null!, _miRules = null!, _miReopen = null!, _recentMenu = null!, _miCopyHeader = null!;
+                     _miCsv = null!, _miXlsx = null!, _miCompare = null!, _miRules = null!, _miReopen = null!, _recentMenu = null!, _miCopyHeader = null!;
     private readonly KeyModifiers _cmd;
 
     // ---- 状態 ----
@@ -145,12 +145,15 @@ public sealed class MainWindow : Window
         _miExtract = Item("絞り込み結果を書き出す（元の形式）…", () => _ = SaveExtract());
         _miCsv = Item("CSV / TSV に書き出す…", () => _ = ExportCsv());
         _miXlsx = Item("Excel に書き出す(_L)…", () => _ = ExportXlsx(), Key.E, _cmd | KeyModifiers.Shift);
+        _miCompare = Item("別のファイルと比較…", () => _ = ChooseCompare());
         file.ItemsSource = null;
         file.Items.Add(Item("データを開く(_O)…", () => _ = OpenWithDialog(), Key.O, _cmd));
         file.Items.Add(_miReopen);
         file.Items.Add(_recentMenu);
         file.Items.Add(new Separator());
         file.Items.Add(_miSave); file.Items.Add(_miExtract); file.Items.Add(_miCsv); file.Items.Add(_miXlsx);
+        file.Items.Add(new Separator());
+        file.Items.Add(_miCompare);
         file.Items.Add(new Separator());
         file.Items.Add(Item(OperatingSystem.IsMacOS() ? "終了" : "終了(_X)", Close, OperatingSystem.IsMacOS() ? Key.Q : null, _cmd));
         file.SubmenuOpened += (_, _) => RebuildRecentMenu();
@@ -335,6 +338,7 @@ public sealed class MainWindow : Window
 
     private async Task OpenDocument(string data, string layout, LayoutSet set, FileFormat format, int recordLength, SourceEncoding encoding)
     {
+        CloseCompare(); // 比較中の A を閉じる前に、比較の画面を閉じる
         try { _s.Open(data, layout, set, format, recordLength, encoding); }
         catch (Exception ex)
         {
@@ -487,6 +491,45 @@ public sealed class MainWindow : Window
         var (text, isError) = _s.FilterStatus;
         _filter.SetStatus(text, isError);
         _filter.SetRunning(_s.FilterRunning || _s.Sorting);
+    }
+
+    // ================= 比較 =================
+
+    private CompareWindow? _compare;
+
+    private async Task ChooseCompare()
+    {
+        if (_s.Doc == null || !_grid.CommitPendingEdit()) return;
+        var doc = _s.Doc;
+        var dlg = new CompareDialog(_s.DataPath, doc.Source.Format, doc.Source.RecordLength, _s.VisibleColumns,
+            doc.Layouts.Layouts.Any(l => l.HasBinaryFields));
+        if (!await dlg.ShowAsync(this)) return;
+        var err = StartCompare(dlg.OtherPath, dlg.Format, dlg.RecordLength, dlg.Keys);
+        if (err != null) await Msg(err);
+    }
+
+    /// <summary>比較を始めて結果の画面を出す。開けなければ理由を返す。</summary>
+    private string? StartCompare(string path, FileFormat format, int recordLength, IReadOnlyList<CoboLoupe.Core.Sorting.SortKey> keys)
+    {
+        if (_s.Doc == null) return null;
+        if (RecordWriter.IsSameFile(path, _s.DataPath) && !_s.HasUnsavedEdits) return "同じファイルどうしです。別のファイルを選んでください。";
+        IRecordSource b;
+        try { b = RecordSourceFactory.Open(path, format, recordLength); }
+        catch (Exception ex) { return $"相手のファイルを開けません。\n{ex.Message}"; }
+        CloseCompare();
+        var cts = new CancellationTokenSource();
+        var result = CoboLoupe.Core.Compare.DataComparer.Start(_s.Doc, b, keys, cts.Token);
+        _compare = new CompareWindow(Path.GetFileName(_s.DataPath), path, _s.Doc, b, result, cts, _s.Columns, _s.Mode,
+            _grid.GridFontFamily, _grid.GridFontSize, row => { Activate(); GoToRow(row); });
+        _compare.Closed += (w, _) => { if (ReferenceEquals(_compare, w)) _compare = null; };
+        _compare.Show(this);
+        return null;
+    }
+
+    private void CloseCompare()
+    {
+        _compare?.Close();
+        _compare = null;
     }
 
     // ================= 並べ替え =================
@@ -915,6 +958,7 @@ public sealed class MainWindow : Window
         bool has = _s.Doc != null;
         _miSave.IsEnabled = _miCsv.IsEnabled = _miXlsx.IsEnabled = _miRules.IsEnabled = _miReopen.IsEnabled = has;
         _miExtract.IsEnabled = has && _s.View != null && !_s.EditedOnly;
+        _miCompare.IsEnabled = has;
         _miUndo.IsEnabled = has && _s.Doc!.Edits.CanUndo;
         _miRedo.IsEnabled = has && _s.Doc!.Edits.CanRedo;
         _miEditedOnly.IsChecked = _s.EditedOnly;
@@ -1016,6 +1060,30 @@ public sealed class MainWindow : Window
         _s.View?.Wait(TimeSpan.FromMinutes(5));
         OnTick();
         return null;
+    }
+    internal string? DevCompare(string path, IReadOnlyList<string> keyNames)
+    {
+        if (_s.Doc == null) return "データが開いていません";
+        var keys = new List<CoboLoupe.Core.Sorting.SortKey>();
+        foreach (var n in keyNames)
+        {
+            var c = _s.VisibleColumns.FirstOrDefault(x => x.DisplayName == n);
+            if (c == null) return $"項目 {n} がありません";
+            keys.Add(new CoboLoupe.Core.Sorting.SortKey(c));
+        }
+        var err = StartCompare(path, _s.Doc.Source.Format, _s.Doc.Source.RecordLength, keys);
+        if (err != null) return err;
+        _compare!.Result.Wait(TimeSpan.FromMinutes(5));
+        return null;
+    }
+    internal Window? DevCompareWindow => _compare;
+    internal CompareDialog? DevCompareDialog(string path, IReadOnlyList<string> keys)
+    {
+        if (_s.Doc == null) return null;
+        var dlg = new CompareDialog(_s.DataPath, _s.Doc.Source.Format, _s.Doc.Source.RecordLength, _s.VisibleColumns, _s.Doc.Layouts.Layouts.Any(l => l.HasBinaryFields));
+        dlg.Preset(path, keys);
+        _ = dlg.ShowAsync(this);
+        return dlg;
     }
     internal string? DevSort(IReadOnlyList<(string Column, bool Desc)> keys)
     {

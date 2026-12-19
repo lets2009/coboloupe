@@ -601,6 +601,7 @@ namespace CoboLoupe.Core.Session
 
         public void CancelSort()
         {
+            if (_sortTask != null && _filterStatus.Text == "並べ替え中…") _filterStatus = ("並べ替えを中止しました", false);
             _sortCts?.Cancel();
             _sortCts = null;
             _sortTask = null;

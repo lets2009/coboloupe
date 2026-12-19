@@ -122,4 +122,15 @@ public class SortSessionTests
         Assert.Empty(s.SortKeys);
         Assert.Null(s.View);
     }
+
+    [Fact] public void CancelSort_SaysCancelled_AndKeepsView()
+    {
+        using var s = OpenSample();
+        Assert.Null(s.ToggleSort(Col(s, "D-KINGAKU")));
+        s.CancelSort();
+        Assert.False(s.Sorting);
+        Assert.Equal("並べ替えを中止しました", s.FilterStatus.Text);
+        Assert.Empty(s.SortKeys);
+        Assert.Null(s.View);
+    }
 }

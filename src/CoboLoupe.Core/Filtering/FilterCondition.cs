@@ -9,7 +9,10 @@ namespace CoboLoupe.Core.Filtering
         IsBlank, IsNotBlank, HasUnconvertible,
     }
 
-    public sealed record FilterCondition(ColumnDef Column, FilterOp Op, string Value, string? Value2 = null);
+    /// <summary>前の条件とのつなぎ方。「かつ」が「または」より先に結び付く。先頭の条件では使わない。</summary>
+    public enum FilterConnector { And, Or }
+
+    public sealed record FilterCondition(ColumnDef Column, FilterOp Op, string Value, string? Value2 = null, FilterConnector Connector = FilterConnector.And);
 
     /// <summary>
     /// TrimTrailingSpaces：文字項目の比較で末尾の空白を無視する。

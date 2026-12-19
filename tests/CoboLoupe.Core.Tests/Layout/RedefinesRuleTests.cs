@@ -76,6 +76,29 @@ public class RedefinesRuleTests
         Assert.Equal(new long[] { 1, 3 }, Enumerable.Range(0, (int)r.Count).Select(i => r.GetRow(i)).ToArray());
     }
 
+    [Fact] public void ViewIndex_IsAndedWithOrGroups()
+    {
+        using var f = new TempFile(Encoding.ASCII.GetBytes("AabcdB12zzA1234B34yy90004"));
+        using var d = Docs.FromText(f, FileFormat.Fixed, Cpy);
+        d.Selector = new LayoutSelector(d.Layouts, new[]
+        {
+            new LayoutRule("KBN", "A", "REC"),
+            new LayoutRule("KBN", "B", "REC", "DATA-B"),
+            new LayoutRule("KBN", "9", "TRL"),
+        });
+        var rec = d.Layouts.Layouts[0];
+        var b1 = rec.Columns(rec.ResolveRedefines(new[] { "DATA-B" })).Single(c => c.DisplayName == "B1");
+        var conds = new List<FilterCondition>
+        {
+            new(rec.Find("KBN")!, FilterOp.Equals, "A"),
+            new(b1, FilterOp.Equals, "34", null, FilterConnector.Or),
+        };
+        Assert.True(FilterPredicate.TryCompile(conds, new FilterOptions(ViewIndex: 1), d, out var p, out var err), err);
+        var r = FilterRunner.Start(d, p!, default);
+        Assert.True(r.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Equal(new long[] { 3 }, Enumerable.Range(0, (int)r.Count).Select(i => r.GetRow(i)).ToArray());
+    }
+
     [Fact] public void ViewIndex_WithoutSelector_IsError()
     {
         using var f = new TempFile(Encoding.ASCII.GetBytes("Aabcd"));

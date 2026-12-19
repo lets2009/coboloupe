@@ -950,6 +950,14 @@ public sealed class MainWindow : Window
         OnTick();
         return null;
     }
+    internal string? DevFilterOr(string column, FilterOp op, string value)
+    {
+        if (!_filter.AddCondition(column, op, value, FilterConnector.Or)) return $"項目 {column} がありません";
+        RunFilter();
+        _s.View?.Wait(TimeSpan.FromMinutes(5));
+        OnTick();
+        return null;
+    }
     internal string? DevEdit(long viewRow, string column, string text)
     {
         int c = _s.VisibleColumns.ToList().FindIndex(x => x.DisplayName == column);

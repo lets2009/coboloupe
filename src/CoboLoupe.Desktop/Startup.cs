@@ -11,7 +11,7 @@ namespace CoboLoupe.Desktop;
 
 /// <summary>
 /// 起動時の画面づくりと、開発用の自動操作:
-/// CoboLoupe &lt;データ&gt; &lt;コピー句&gt; [--mode text|hex|both] [--filter 項目 演算子 値] [--edit 行 項目 値] [--goto 行]
+/// CoboLoupe &lt;データ&gt; &lt;コピー句&gt; [--mode text|hex|both] [--filter 項目 演算子 値] [--filter-or 項目 演算子 値] [--edit 行 項目 値] [--goto 行]
 /// [--rule 項目 値 01名[:定義名]] [--layout n] [--redefines g alt] [--copy-to txt] [--xlsx path] [--save path]
 /// [--screenshot png] [--open-dialog-shot png]
 /// </summary>
@@ -41,6 +41,12 @@ internal static class Startup
                 string col = args[++i], op = args[++i], val = args[++i];
                 var fop = op switch { "!=" => FilterOp.NotEquals, "^" => FilterOp.StartsWith, "~" => FilterOp.Contains, ">=" => FilterOp.GreaterOrEqual, "<=" => FilterOp.LessOrEqual, _ => FilterOp.Equals };
                 steps.Add(Sync(() => log.Add("filter: " + (form.DevFilter(col, fop, val) ?? "ok"))));
+            }
+            else if (a == "--filter-or" && i + 3 < args.Length)
+            {
+                string col = args[++i], op = args[++i], val = args[++i];
+                var fop = op switch { "!=" => FilterOp.NotEquals, "^" => FilterOp.StartsWith, "~" => FilterOp.Contains, ">=" => FilterOp.GreaterOrEqual, "<=" => FilterOp.LessOrEqual, _ => FilterOp.Equals };
+                steps.Add(Sync(() => log.Add("filter-or: " + (form.DevFilterOr(col, fop, val) ?? "ok"))));
             }
             else if (a == "--edit" && i + 3 < args.Length)
             {

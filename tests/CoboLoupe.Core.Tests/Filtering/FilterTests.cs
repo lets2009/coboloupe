@@ -114,4 +114,26 @@ public class FilterTests
         Assert.Equal(2, r.Count);
         Assert.Equal(9, r.GetRow(1));
     }
+
+    // ---- 「または」 ----
+    static FilterCondition Or(FilterCondition c) => c with { Connector = FilterConnector.Or };
+
+    [Fact] public void Or_EitherMatches()
+    {
+        using var d = Docs.Sample();
+        Assert.Equal(new long[] { 0, 1 }, Run(d, C(d, "D-KOKYAKU-CD", FilterOp.Equals, "K001"), Or(C(d, "D-KOKYAKU-CD", FilterOp.Equals, "K002"))));
+    }
+
+    [Fact] public void And_BindsTighterThanOr()
+    {
+        using var d = Docs.Sample();
+        // (K001 かつ 金額<0) または K003 → 行 2 だけ
+        Assert.Equal(new long[] { 2 }, Run(d, C(d, "D-KOKYAKU-CD", FilterOp.Equals, "K001"), C(d, "D-KINGAKU", FilterOp.Less, "0"), Or(C(d, "D-KOKYAKU-CD", FilterOp.Equals, "K003"))));
+    }
+
+    [Fact] public void FirstConnector_IsIgnored()
+    {
+        using var d = Docs.Sample();
+        Assert.Equal(new long[] { 1 }, Run(d, Or(C(d, "D-KOKYAKU-CD", FilterOp.Equals, "K002"))));
+    }
 }

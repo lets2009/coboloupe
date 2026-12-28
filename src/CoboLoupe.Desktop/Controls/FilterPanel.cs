@@ -9,7 +9,7 @@ using CoboLoupe.Core.Layout;
 
 namespace CoboLoupe.Desktop.Controls;
 
-/// <summary>絞り込み条件の行（項目・条件・値）を並べるパネル。行どうしは AND。</summary>
+/// <summary>絞り込み条件の行（かつ／または・項目・条件・値）を並べるパネル。「かつ」が「または」より先に結び付く。</summary>
 public sealed class FilterPanel : DockPanel
 {
     private readonly StackPanel _rows = new() { Spacing = 2, Margin = new Thickness(4, 0, 4, 4) };
@@ -29,6 +29,7 @@ public sealed class FilterPanel : DockPanel
 
     private sealed class Row : StackPanel
     {
+        public readonly ComboBox Connector = new() { Width = 84, ItemsSource = new[] { "かつ", "または" }, SelectedIndex = 0 };
         public readonly ComboBox Column = new() { Width = 240 };
         public readonly ComboBox Op = new() { Width = 170 };
         public readonly TextBox Value = new() { Width = 180 };
@@ -39,11 +40,12 @@ public sealed class FilterPanel : DockPanel
         {
             Orientation = Orientation.Horizontal;
             Spacing = 4;
-            Children.Add(Column); Children.Add(Op); Children.Add(Value); Children.Add(Tilde); Children.Add(Value2); Children.Add(Remove);
+            Children.Add(Connector); Children.Add(Column); Children.Add(Op); Children.Add(Value); Children.Add(Tilde); Children.Add(Value2); Children.Add(Remove);
             Op.ItemsSource = Enum.GetValues(typeof(FilterOp)).Cast<FilterOp>().Select(o => new OpItem(o)).ToList();
             Op.SelectedIndex = 0;
             Op.SelectionChanged += (_, _) => UpdateVisibility();
         }
+        public FilterConnector SelectedConnector => Connector.SelectedIndex == 1 ? FilterConnector.Or : FilterConnector.And;
         public FilterOp SelectedOp => (Op.SelectedItem as OpItem)?.Op ?? FilterOp.Equals;
         public void UpdateVisibility()
         {
@@ -79,12 +81,20 @@ public sealed class FilterPanel : DockPanel
         var r = new Row();
         r.Column.ItemsSource = _columns.Select(c => new ColItem(c)).ToList();
         if (_columns.Count > 0) r.Column.SelectedIndex = 0;
-        r.Remove.Click += (_, _) => { if (_rows.Children.Count > 1) _rows.Children.Remove(r); else r.Value.Text = ""; };
+        r.Remove.Click += (_, _) => { if (_rows.Children.Count > 1) { _rows.Children.Remove(r); UpdateConnectors(); } else r.Value.Text = ""; };
         void Enter(object? s, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; RunRequested?.Invoke(this, EventArgs.Empty); } }
         r.Value.KeyDown += Enter;
         r.Value2.KeyDown += Enter;
         _rows.Children.Add(r);
+        UpdateConnectors();
         return r;
+    }
+
+    /// <summary>先頭の行には「かつ／または」を出さない（前の条件がないため）。2 行目以降の幅をそろえるため、先頭は見えない場所取りにする。</summary>
+    private void UpdateConnectors()
+    {
+        bool first = true;
+        foreach (var r in Rows) { r.Connector.Opacity = first ? 0 : 1; r.Connector.IsHitTestVisible = !first; r.Connector.IsTabStop = !first; first = false; }
     }
 
     public void SetColumns(IReadOnlyList<ColumnDef> columns)
@@ -110,7 +120,7 @@ public sealed class FilterPanel : DockPanel
             var v = r.Value.Text ?? "";
             // 値の要る条件で値が空の行は使わない（空白を探すときは「空白」を選ぶ）
             if (FilterOpText.NeedsValue(op) && v.Length == 0) continue;
-            list.Add(new FilterCondition(ci.Column, op, v, op == FilterOp.Between ? r.Value2.Text ?? "" : null));
+            list.Add(new FilterCondition(ci.Column, op, v, op == FilterOp.Between ? r.Value2.Text ?? "" : null, list.Count == 0 ? FilterConnector.And : r.SelectedConnector));
         }
         return list;
     }
@@ -134,6 +144,20 @@ public sealed class FilterPanel : DockPanel
         if (r == null) return false;
         int idx = _columns.ToList().FindIndex(c => c.DisplayName == columnName);
         if (idx < 0) return false;
+        r.Column.SelectedIndex = idx;
+        var ops = (List<OpItem>)r.Op.ItemsSource!;
+        r.Op.SelectedIndex = ops.FindIndex(o => o.Op == op);
+        r.Value.Text = value;
+        return true;
+    }
+
+    /// <summary>条件行を足して値を入れる（開発用の自動操作）。</summary>
+    public bool AddCondition(string columnName, FilterOp op, string value, FilterConnector connector)
+    {
+        int idx = _columns.ToList().FindIndex(c => c.DisplayName == columnName);
+        if (idx < 0) return false;
+        var r = AddRow();
+        r.Connector.SelectedIndex = connector == FilterConnector.Or ? 1 : 0;
         r.Column.SelectedIndex = idx;
         var ops = (List<OpItem>)r.Op.ItemsSource!;
         r.Op.SelectedIndex = ops.FindIndex(o => o.Op == op);

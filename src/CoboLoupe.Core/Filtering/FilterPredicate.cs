@@ -28,16 +28,28 @@ namespace CoboLoupe.Core.Filtering
                 int vi = opt.ViewIndex.Value;
                 parts.Add(m => sel.SelectView(m.Span) == vi);
             }
+            // 条件は「または」で区切った AND のグループの並び。どれかのグループが全部真なら一致
+            var groups = new List<List<Func<ReadOnlyMemory<byte>, bool>>>();
             foreach (var c in conds)
             {
                 if (!TryCompileOne(c, opt, out var p, out error)) return false;
-                parts.Add(p!);
+                if (groups.Count == 0 || c.Connector == FilterConnector.Or) groups.Add(new List<Func<ReadOnlyMemory<byte>, bool>>());
+                groups[groups.Count - 1].Add(p!);
             }
             var arr = parts.ToArray();
+            var ors = groups.ConvertAll(g => g.ToArray()).ToArray();
             predicate = m =>
             {
                 for (int i = 0; i < arr.Length; i++) if (!arr[i](m)) return false;
-                return true;
+                if (ors.Length == 0) return true;
+                for (int g = 0; g < ors.Length; g++)
+                {
+                    var grp = ors[g];
+                    bool all = true;
+                    for (int i = 0; i < grp.Length; i++) if (!grp[i](m)) { all = false; break; }
+                    if (all) return true;
+                }
+                return false;
             };
             error = null;
             return true;

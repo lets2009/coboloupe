@@ -12,6 +12,8 @@ using CoboLoupe.Core.Fields;
 using CoboLoupe.Core.Filtering;
 using CoboLoupe.Core.Layout;
 using CoboLoupe.Core.Settings;
+using CoboLoupe.Core.Sorting;
+using System.Threading.Tasks;
 
 namespace CoboLoupe.Core.Session
 {
@@ -42,6 +44,14 @@ namespace CoboLoupe.Core.Session
         private bool _editedOnly;
         private (string Text, bool IsError) _filterStatus = ("", false);
         private bool _filterRunning;
+        // 並べ替え：_sortKeys は表示に反映済みのキー（空なら並べていない）。_unsorted は並べる前の表示（null は全件）
+        private List<SortKey> _sortKeys = new List<SortKey>();
+        private FilterResult? _unsorted;
+        private bool _sortActive;
+        private Task<FilterResult>? _sortTask;
+        private List<SortKey> _pendingKeys = new List<SortKey>();
+        private FilterResult? _pendingBase;
+        private CancellationTokenSource? _sortCts;
 
         public ViewerSession(AppSettings settings) { _settings = settings; }
 
@@ -60,6 +70,8 @@ namespace CoboLoupe.Core.Session
         public bool EditedOnly => _editedOnly;
         public (string Text, bool IsError) FilterStatus => _filterStatus;
         public bool FilterRunning => _filterRunning;
+        public IReadOnlyList<SortKey> SortKeys => _sortKeys;
+        public bool Sorting => _sortTask != null;
         public bool HasUnsavedEdits => _doc != null && _doc.Edits.HasChanges;
         public long ViewCount => _view?.Count ?? _doc?.RowCount ?? 0;
         public int LayoutChoice { get; private set; }
@@ -114,6 +126,7 @@ namespace CoboLoupe.Core.Session
 
         public void Close()
         {
+            ResetSort();
             _filterCts?.Cancel();
             _view = null;
             _viewLabel = "";
@@ -165,6 +178,7 @@ namespace CoboLoupe.Core.Session
         public bool ChooseLayout(int index)
         {
             if (_doc == null) return false;
+            ClearSort();
             LayoutChoice = index;
             if (_doc.Selector != null)
             {
@@ -401,6 +415,12 @@ namespace CoboLoupe.Core.Session
             long count = ViewCount;
             if (count == 0) return 0;
             long target = docRow;
+            if (_sortActive && _view != null)
+            {
+                // 並べた表示の中を探す（並べ替えは 2,000 万件までなので順に見て足りる）
+                for (long i = 0; i < _view.Count; i++) if (_view.GetRow(i) == docRow) return i;
+                return -1;
+            }
             if (_view != null)
             {
                 long lo = 0, hi = _view.Count - 1, found = _view.Count - 1;
@@ -408,6 +428,26 @@ namespace CoboLoupe.Core.Session
                 target = found;
             }
             return Math.Max(0, Math.Min(count - 1, target));
+        }
+
+        /// <summary>元の行番号が今の表示の何行目か。表示に無ければ -1（絞り込み・並べ替え中）。</summary>
+        public long FindInView(long docRow)
+        {
+            if (_doc == null || docRow < 0) return -1;
+            if (_view == null) return docRow < _doc.RowCount ? docRow : -1;
+            if (_sortActive)
+            {
+                for (long i = 0; i < _view.Count; i++) if (_view.GetRow(i) == docRow) return i;
+                return -1;
+            }
+            long lo = 0, hi = _view.Count - 1;
+            while (lo <= hi)
+            {
+                long mid = (lo + hi) / 2, r = _view.GetRow(mid);
+                if (r == docRow) return mid;
+                if (r < docRow) lo = mid + 1; else hi = mid - 1;
+            }
+            return -1;
         }
 
         // ================= 絞り込み =================
@@ -445,6 +485,7 @@ namespace CoboLoupe.Core.Session
 
         private void StartView(Func<ReadOnlyMemory<byte>, bool> pred, string label)
         {
+            ResetSort();
             _filterCts?.Cancel();
             _filterCts = new CancellationTokenSource();
             _editedOnly = false;
@@ -459,6 +500,7 @@ namespace CoboLoupe.Core.Session
 
         public void ClearView()
         {
+            ResetSort();
             _filterCts?.Cancel();
             _view = null;
             _viewLabel = "";
@@ -482,6 +524,7 @@ namespace CoboLoupe.Core.Session
         {
             if (_doc == null) return;
             if (_editedOnly) { ClearView(); return; }
+            ResetSort();
             _filterCts?.Cancel();
             _view = FilterResult.FromRows(_doc.Edits.EditedRowNumbers(), _doc.RowCount);
             _viewLabel = "編集した行だけ";
@@ -492,7 +535,7 @@ namespace CoboLoupe.Core.Session
 
         private void UpdateFilterStatus()
         {
-            if (_view == null || _editedOnly) return;
+            if (_view == null || _editedOnly || _sortActive) return;
             long scanned = _view.ScannedRows, total = Math.Max(1, _view.TotalRows);
             if (_view.Error != null) _filterStatus = ("エラー: " + _view.Error.Message, true);
             else if (_view.IsCancelled) _filterStatus = ($"中止しました（一致 {_view.Count:N0} 件 / 走査 {scanned:N0} 件）", false);
@@ -506,6 +549,7 @@ namespace CoboLoupe.Core.Session
         {
             if (_doc == null) return SessionChange.None;
             var change = SessionChange.None;
+            if (_sortTask != null && _sortTask.IsCompleted) change |= TakeSortResult();
             if (_view != null)
             {
                 if (_view.Count != _shownViewCount) { _shownViewCount = _view.Count; change |= SessionChange.RowCount; }
@@ -520,6 +564,106 @@ namespace CoboLoupe.Core.Session
             }
             else if (!_doc.Source.IsCountFinal) change |= SessionChange.Status;
             return change;
+        }
+
+        // ================= 並べ替え =================
+
+        /// <summary>今の表示（絞り込み中ならその結果）をキーで並べ替え始める。キーが空なら解除。だめなら理由を返す。</summary>
+        public string? Sort(IReadOnlyList<SortKey> keys)
+        {
+            if (_doc == null) return null;
+            if (keys.Count == 0) { ClearSort(); return null; }
+            if (_filterRunning) return "絞り込みが終わってから並べ替えてください";
+            var baseView = _sortActive ? _unsorted : _view;
+            long count = baseView?.Count ?? _doc.RowCount;
+            var err = RowSorter.CheckSize(count, keys);
+            if (err != null) return err;
+            CancelSort();
+            _sortCts = new CancellationTokenSource();
+            _pendingKeys = keys.ToList();
+            _pendingBase = baseView;
+            Func<long, long>? sel = baseView == null ? null : (Func<long, long>)baseView.GetRow;
+            _sortTask = RowSorter.SortAsync(_doc, sel, count, _pendingKeys, null, _sortCts.Token);
+            _filterStatus = ("並べ替え中…", false);
+            return null;
+        }
+
+        /// <summary>見出しのクリック：先頭キーでない列は昇順、昇順なら降順、降順なら解除。</summary>
+        public string? ToggleSort(int col)
+        {
+            var c = ColumnAt(col);
+            if (_doc == null || c == null) return null;
+            var current = Sorting ? _pendingKeys : _sortKeys;
+            var first = current.Count > 0 ? current[0] : null;
+            bool same = first != null && first.Column.DisplayName == c.DisplayName && first.Column.Field == c.Field;
+            if (!same) return Sort(new[] { new SortKey(c) });
+            if (!first!.Descending) return Sort(new[] { new SortKey(c, true) });
+            ClearSort();
+            return null;
+        }
+
+        /// <summary>並べ替えをやめて、並べる前の表示に戻す。</summary>
+        public void ClearSort()
+        {
+            bool wasActive = _sortActive;
+            var before = _unsorted;
+            ResetSort();
+            if (wasActive)
+            {
+                _view = before;
+                _shownViewCount = -1;
+                _cache.Clear();
+                _filterStatus = ("", false);
+                UpdateFilterStatus();
+            }
+            else if (_filterStatus.Text == "並べ替え中…") _filterStatus = ("", false);
+        }
+
+        public void CancelSort()
+        {
+            if (_sortTask != null && _filterStatus.Text == "並べ替え中…") _filterStatus = ("並べ替えを中止しました", false);
+            _sortCts?.Cancel();
+            _sortCts = null;
+            _sortTask = null;
+        }
+
+        /// <summary>並べ替えの状態だけを消す（表示は呼び出し側が決める）。</summary>
+        private void ResetSort()
+        {
+            CancelSort();
+            _sortKeys = new List<SortKey>();
+            _unsorted = null;
+            _sortActive = false;
+        }
+
+        private SessionChange TakeSortResult()
+        {
+            var t = _sortTask!;
+            _sortTask = null;
+            _sortCts = null;
+            if (t.IsCanceled || (t.Exception?.InnerException is OperationCanceledException))
+            {
+                _filterStatus = ("並べ替えを中止しました", false);
+                return SessionChange.Status;
+            }
+            if (t.Exception?.InnerException is InvalidOperationException tooMany)
+            {
+                _filterStatus = (tooMany.Message, true);
+                return SessionChange.Status;
+            }
+            if (t.IsFaulted)
+            {
+                _filterStatus = ("並べ替えのエラー: " + (t.Exception?.InnerException?.Message ?? ""), true);
+                return SessionChange.Status;
+            }
+            if (!_sortActive) _unsorted = _pendingBase;
+            _sortActive = true;
+            _sortKeys = _pendingKeys;
+            _view = t.Result;
+            _shownViewCount = -1;
+            _cache.Clear();
+            _filterStatus = ($"並べ替えました（{_view.Count:N0} 件）", false);
+            return SessionChange.RowCount | SessionChange.Data | SessionChange.Status;
         }
 
         // ================= 編集 =================
@@ -545,15 +689,18 @@ namespace CoboLoupe.Core.Session
             _lastStructureVersion = _doc.Edits.StructureVersion;
             if (_editedOnly)
             {
+                ResetSort(); // 作り直すと元の順に戻るので、並べ替えは解除する
                 // 「編集した行だけ」は編集のたびに作り直す（行の追加・削除で行番号がずれても追従する）
                 _view = FilterResult.FromRows(_doc.Edits.EditedRowNumbers(), _doc.RowCount);
             }
-            else if (structural && _view != null)
+            else if (structural && (_view != null || _sortTask != null))
             {
-                // 行の追加・削除で行番号がずれたので、絞り込みを解除する
+                // 行の追加・削除で行番号がずれたので、絞り込み・並べ替え（実行中も）を解除する
                 bool wasTypeView = !_allTypes;
+                bool sorting = _sortActive || _sortTask != null;
+                bool filtered = _view != null && (!_sortActive || _unsorted != null);
                 ClearView();
-                _filterStatus = ("行の追加・削除をしたので、絞り込みを解除しました", false);
+                _filterStatus = ($"行の追加・削除をしたので、{(filtered && sorting ? "絞り込みと並べ替え" : sorting ? "並べ替え" : "絞り込み")}を解除しました", false);
                 if (wasTypeView) change |= SessionChange.Columns;
             }
             return change;
@@ -623,7 +770,17 @@ namespace CoboLoupe.Core.Session
             }
         }
 
-        public string StatusView => _doc == null || _view == null ? "" : $"表示中: {_viewLabel}";
+        public string StatusView
+        {
+            get
+            {
+                if (_doc == null || _view == null) return "";
+                if (!_sortActive) return $"表示中: {_viewLabel}";
+                var k = _sortKeys[0];
+                var keys = $"並べ替え：{k.Column.DisplayName} {(k.Descending ? "▼" : "▲")}{(_sortKeys.Count > 1 ? " ほか" : "")}";
+                return _unsorted == null ? $"表示中: {keys}" : $"表示中: {_viewLabel}・{keys}";
+            }
+        }
 
         /// <summary>書き出しの既定のファイル名（元のデータと同じフォルダ）。</summary>
         public string SuggestName(string suffix, string? ext = null)

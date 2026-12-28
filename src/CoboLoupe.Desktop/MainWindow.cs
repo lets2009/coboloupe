@@ -37,7 +37,7 @@ public sealed class MainWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly ContextMenu _cellMenu = new();
     private MenuItem _miUndo = null!, _miRedo = null!, _miEditedOnly = null!, _miShowFiller = null!, _miExtract = null!, _miSave = null!,
-                     _miCsv = null!, _miXlsx = null!, _miRules = null!, _miReopen = null!, _recentMenu = null!, _miCopyHeader = null!;
+                     _miCsv = null!, _miXlsx = null!, _miCompare = null!, _miRules = null!, _miReopen = null!, _recentMenu = null!, _miCopyHeader = null!;
     private readonly KeyModifiers _cmd;
 
     // ---- 状態 ----
@@ -91,6 +91,7 @@ public sealed class MainWindow : Window
             if (col != null) _s.SetColumnWidth(col.DisplayName, (int)Math.Round(_grid.Columns[c].Width));
         };
         _grid.CellContextMenuRequested += (_, _) => _cellMenu.Open(_grid);
+        _grid.ColumnHeaderClicked += (_, c) => ToggleSort(c);
         _tree.HiddenChanged += (_, hidden) => { _s.SetHidden(hidden); RefreshColumns(); };
         _tree.RedefinesChosen += (_, r) => { _s.ChooseRedefines(r.GroupId, r.Alternative); RefreshColumns(); };
         _tree.ColumnActivated += (_, name) =>
@@ -100,7 +101,7 @@ public sealed class MainWindow : Window
         };
         _filter.RunRequested += (_, _) => RunFilter();
         _filter.ClearRequested += (_, _) => ClearView();
-        _filter.CancelRequested += (_, _) => _s.CancelFilter();
+        _filter.CancelRequested += (_, _) => { _s.CancelFilter(); _s.CancelSort(); SyncFilterStatus(); };
         _timer.Tick += (_, _) => OnTick();
         _timer.Start();
         BuildCellMenu();
@@ -144,12 +145,15 @@ public sealed class MainWindow : Window
         _miExtract = Item("絞り込み結果を書き出す（元の形式）…", () => _ = SaveExtract());
         _miCsv = Item("CSV / TSV に書き出す…", () => _ = ExportCsv());
         _miXlsx = Item("Excel に書き出す(_L)…", () => _ = ExportXlsx(), Key.E, _cmd | KeyModifiers.Shift);
+        _miCompare = Item("別のファイルと比較…", () => _ = ChooseCompare());
         file.ItemsSource = null;
         file.Items.Add(Item("データを開く(_O)…", () => _ = OpenWithDialog(), Key.O, _cmd));
         file.Items.Add(_miReopen);
         file.Items.Add(_recentMenu);
         file.Items.Add(new Separator());
         file.Items.Add(_miSave); file.Items.Add(_miExtract); file.Items.Add(_miCsv); file.Items.Add(_miXlsx);
+        file.Items.Add(new Separator());
+        file.Items.Add(_miCompare);
         file.Items.Add(new Separator());
         file.Items.Add(Item(OperatingSystem.IsMacOS() ? "終了" : "終了(_X)", Close, OperatingSystem.IsMacOS() ? Key.Q : null, _cmd));
         file.SubmenuOpened += (_, _) => RebuildRecentMenu();
@@ -192,6 +196,9 @@ public sealed class MainWindow : Window
         filter.Items.Add(Item("この項目で絞り込む", () => _filter.FocusValue(FocusedColumn()), Key.F, _cmd));
         filter.Items.Add(Item("絞り込みを実行", RunFilter, Key.F5));
         filter.Items.Add(Item("絞り込みを解除", ClearView, Key.F5, KeyModifiers.Shift));
+        filter.Items.Add(new Separator());
+        filter.Items.Add(Item("並べ替え…", () => _ = ChooseSort()));
+        filter.Items.Add(Item("並べ替えを解除", ClearSort));
         filter.Items.Add(new Separator());
         _miRules = Item("レイアウトの切り替え規則…", () => _ = EditRules());
         filter.Items.Add(_miRules);
@@ -331,6 +338,7 @@ public sealed class MainWindow : Window
 
     private async Task OpenDocument(string data, string layout, LayoutSet set, FileFormat format, int recordLength, SourceEncoding encoding)
     {
+        CloseCompare(); // 比較中の A を閉じる前に、比較の画面を閉じる
         try { _s.Open(data, layout, set, format, recordLength, encoding); }
         catch (Exception ex)
         {
@@ -385,6 +393,7 @@ public sealed class MainWindow : Window
             cols.Add(new GridColumn { Header = c.Header, Tooltip = c.Tooltip, Width = width, RightAlign = c.RightAlign, Column = c.Column });
         }
         _grid.SetColumns(cols);
+        UpdateSortMarks();
         _filter.SetColumns(layout?.Columns(_s.Redefines).ToList() ?? new List<ColumnDef>());
         ShowHex();
     }
@@ -428,6 +437,7 @@ public sealed class MainWindow : Window
     {
         if (_s.Doc == null || _s.ViewCount == 0) return;
         long target = _s.GoToTarget(docRow);
+        if (target < 0) { _filter.SetStatus("並べ替えた表示の中にその行はありません", true); return; }
         _grid.SelectCell(target, _grid.FocusCol);
         _grid.ScrollToRow(Math.Max(0, target - 3));
         _grid.FocusGrid();
@@ -480,15 +490,116 @@ public sealed class MainWindow : Window
     {
         var (text, isError) = _s.FilterStatus;
         _filter.SetStatus(text, isError);
-        _filter.SetRunning(_s.FilterRunning);
+        _filter.SetRunning(_s.FilterRunning || _s.Sorting);
+    }
+
+    // ================= 比較 =================
+
+    private CompareWindow? _compare;
+
+    private async Task ChooseCompare()
+    {
+        if (_s.Doc == null || !_grid.CommitPendingEdit()) return;
+        var doc = _s.Doc;
+        var dlg = new CompareDialog(_s.DataPath, doc.Source.Format, doc.Source.RecordLength, _s.VisibleColumns,
+            doc.Layouts.Layouts.Any(l => l.HasBinaryFields));
+        if (!await dlg.ShowAsync(this)) return;
+        var err = StartCompare(dlg.OtherPath, dlg.Format, dlg.RecordLength, dlg.Keys);
+        if (err != null) await Msg(err);
+    }
+
+    /// <summary>比較を始めて結果の画面を出す。開けなければ理由を返す。</summary>
+    private string? StartCompare(string path, FileFormat format, int recordLength, IReadOnlyList<CoboLoupe.Core.Sorting.SortKey> keys)
+    {
+        if (_s.Doc == null) return null;
+        if (RecordWriter.IsSameFile(path, _s.DataPath) && !_s.HasUnsavedEdits) return "同じファイルどうしです。別のファイルを選んでください。";
+        IRecordSource b;
+        try { b = RecordSourceFactory.Open(path, format, recordLength); }
+        catch (Exception ex) { return $"相手のファイルを開けません。\n{ex.Message}"; }
+        CloseCompare();
+        var cts = new CancellationTokenSource();
+        var result = CoboLoupe.Core.Compare.DataComparer.Start(_s.Doc, b, keys, cts.Token);
+        _compare = new CompareWindow(Path.GetFileName(_s.DataPath), path, _s.Doc, b, result, cts, _s.Columns, _s.Mode,
+            _grid.GridFontFamily, _grid.GridFontSize, GoToFromCompare);
+        _compare.Closed += (w, _) => { if (ReferenceEquals(_compare, w)) _compare = null; };
+        _compare.Show(this);
+        return null;
+    }
+
+    /// <summary>比較の画面から A の行へ。今の表示（絞り込み・並べ替え）に無い行なら、表示を解除してから移動する。</summary>
+    private void GoToFromCompare(long docRow)
+    {
+        Activate();
+        if (_s.Doc == null) return;
+        if (_s.FindInView(docRow) < 0) { ClearView(); _filter.SetStatus("比較の画面から移動するため、絞り込み・並べ替えを解除しました"); }
+        GoToRow(docRow);
+    }
+
+    private void CloseCompare()
+    {
+        _compare?.Close();
+        _compare = null;
+    }
+
+    // ================= 並べ替え =================
+
+    private void ToggleSort(int col)
+    {
+        if (_s.Doc == null || !_grid.CommitPendingEdit()) return;
+        AfterSortRequested(_s.ToggleSort(col));
+    }
+
+    private async Task ChooseSort()
+    {
+        if (_s.Doc == null || !_grid.CommitPendingEdit()) return;
+        var dlg = new SortDialog(_s.VisibleColumns, _s.SortKeys);
+        if (!await dlg.ShowAsync(this)) return;
+        AfterSortRequested(_s.Sort(dlg.Keys));
+    }
+
+    private void ClearSort()
+    {
+        if (_s.Doc == null || !_grid.CommitPendingEdit()) return;
+        _s.ClearSort();
+        AfterSortRequested(null);
+    }
+
+    private void AfterSortRequested(string? error)
+    {
+        _grid.RowCount = _s.ViewCount;
+        _grid.InvalidateData();
+        UpdateSortMarks();
+        SyncFilterStatus();
+        if (error != null) _filter.SetStatus(error, true);
+        ShowHex();
+        UpdateUi();
+    }
+
+    /// <summary>列見出しの ▲▼ を今の並べ替えに合わせる。</summary>
+    private void UpdateSortMarks()
+    {
+        var keys = _s.SortKeys;
+        for (int i = 0; i < _grid.Columns.Count; i++)
+        {
+            var c = _grid.Columns[i].Column;
+            var k = c == null ? null : keys.FirstOrDefault(x => x.Column.DisplayName == c.DisplayName && x.Column.Field == c.Field);
+            _grid.Columns[i].SortMark = k == null ? "" : k.Descending ? "▼" : "▲";
+        }
+        _grid.InvalidateData();
     }
 
     // ================= 定期更新 =================
 
     private void OnTick()
     {
+        var keysBefore = _s.SortKeys;
         var ch = _s.Tick();
         if (ch == SessionChange.None) return;
+        if ((ch & SessionChange.Data) != 0)
+        {
+            _grid.InvalidateData();
+            if (!ReferenceEquals(keysBefore, _s.SortKeys)) { UpdateSortMarks(); _grid.ScrollToRow(0); ShowHex(); }
+        }
         if ((ch & SessionChange.RowCount) != 0)
         {
             bool wasEmpty = _grid.RowCount == 0;
@@ -505,6 +616,8 @@ public sealed class MainWindow : Window
     {
         var ch = _s.OnEditsChanged();
         if ((ch & SessionChange.Columns) != 0) { FillLayoutBox(); RefreshColumns(); }
+        UpdateSortMarks();
+        _compare?.OnAChanged();
         _grid.RowCount = _s.ViewCount;
         _grid.InvalidateData();
         SyncFilterStatus();
@@ -856,6 +969,7 @@ public sealed class MainWindow : Window
         bool has = _s.Doc != null;
         _miSave.IsEnabled = _miCsv.IsEnabled = _miXlsx.IsEnabled = _miRules.IsEnabled = _miReopen.IsEnabled = has;
         _miExtract.IsEnabled = has && _s.View != null && !_s.EditedOnly;
+        _miCompare.IsEnabled = has;
         _miUndo.IsEnabled = has && _s.Doc!.Edits.CanUndo;
         _miRedo.IsEnabled = has && _s.Doc!.Edits.CanRedo;
         _miEditedOnly.IsChecked = _s.EditedOnly;
@@ -948,6 +1062,53 @@ public sealed class MainWindow : Window
         RunFilter();
         _s.View?.Wait(TimeSpan.FromMinutes(5));
         OnTick();
+        return null;
+    }
+    internal string? DevFilterOr(string column, FilterOp op, string value)
+    {
+        if (!_filter.AddCondition(column, op, value, FilterConnector.Or)) return $"項目 {column} がありません";
+        RunFilter();
+        _s.View?.Wait(TimeSpan.FromMinutes(5));
+        OnTick();
+        return null;
+    }
+    internal string? DevCompare(string path, IReadOnlyList<string> keyNames)
+    {
+        if (_s.Doc == null) return "データが開いていません";
+        var keys = new List<CoboLoupe.Core.Sorting.SortKey>();
+        foreach (var n in keyNames)
+        {
+            var c = _s.VisibleColumns.FirstOrDefault(x => x.DisplayName == n);
+            if (c == null) return $"項目 {n} がありません";
+            keys.Add(new CoboLoupe.Core.Sorting.SortKey(c));
+        }
+        var err = StartCompare(path, _s.Doc.Source.Format, _s.Doc.Source.RecordLength, keys);
+        if (err != null) return err;
+        _compare!.Result.Wait(TimeSpan.FromMinutes(5));
+        return null;
+    }
+    internal Window? DevCompareWindow => _compare;
+    internal CompareDialog? DevCompareDialog(string path, IReadOnlyList<string> keys)
+    {
+        if (_s.Doc == null) return null;
+        var dlg = new CompareDialog(_s.DataPath, _s.Doc.Source.Format, _s.Doc.Source.RecordLength, _s.VisibleColumns, _s.Doc.Layouts.Layouts.Any(l => l.HasBinaryFields));
+        dlg.Preset(path, keys);
+        _ = dlg.ShowAsync(this);
+        return dlg;
+    }
+    internal string? DevSort(IReadOnlyList<(string Column, bool Desc)> keys)
+    {
+        var list = new List<CoboLoupe.Core.Sorting.SortKey>();
+        foreach (var (name, desc) in keys)
+        {
+            var c = _s.VisibleColumns.FirstOrDefault(x => x.DisplayName == name);
+            if (c == null) return $"項目 {name} がありません";
+            list.Add(new CoboLoupe.Core.Sorting.SortKey(c, desc));
+        }
+        var err = _s.Sort(list);
+        AfterSortRequested(err);
+        if (err != null) return err;
+        while (_s.Sorting) { Thread.Sleep(10); OnTick(); }
         return null;
     }
     internal string? DevEdit(long viewRow, string column, string text)

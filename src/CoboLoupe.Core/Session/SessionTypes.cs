@@ -7,7 +7,7 @@ namespace CoboLoupe.Core.Session
     public enum DisplayMode { Text, Hex, Both }
 
     [Flags]
-    public enum CellFlags { None = 0, Error = 1, Edited = 2 }
+    public enum CellFlags { None = 0, Error = 1, Edited = 2, Diff = 4, Added = 8, Deleted = 16 }
 
     /// <summary>1 セル分の表示内容。Text2 は 2 段表示の下段（16 進）。</summary>
     public readonly struct CellView

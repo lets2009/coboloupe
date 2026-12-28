@@ -99,7 +99,9 @@ public class CompareViewTests
         var w = new BlockingWriter();
         var export = Task.Run(() => v.WriteCsv(w, CancellationToken.None));
         Assert.True(w.Entered.Wait(TimeSpan.FromSeconds(10)));
-        var close = Task.Run(() => p.A.Dispose());
+        var closing = p.A.Closing;
+        var close = Task.Factory.StartNew(() => p.A.Dispose(), TaskCreationOptions.LongRunning);
+        Assert.True(closing.WaitHandle.WaitOne(TimeSpan.FromSeconds(10))); // 閉じ始めるまで待つ（時間だけで待つと、混んでいるときに先に書き出しが終わる）
         Assert.False(close.Wait(300)); // 書き出しが読み終わるまで A は閉じない
         w.Release.Set();
         Assert.True(close.Wait(TimeSpan.FromSeconds(10)));

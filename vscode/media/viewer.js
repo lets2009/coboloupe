@@ -221,10 +221,7 @@
         else put('   ', false);
       }
       put(' ', false);
-      for (let i = o; i < Math.min(n, o + 16); i++) {
-        const b = parseInt(h.bytes.substr(i * 2, 2), 16);
-        put(b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '.', hit(i));
-      }
+      for (let i = o; i < Math.min(n, o + 16); i++) put(h.text[i], hit(i));
       put('\n', false);
     }
     if (text) flush();

@@ -384,6 +384,10 @@ namespace CoboLoupe.Core.Session
 
         public ColumnDef? ColumnAt(int col) => col >= 0 && col < _visibleCols.Count ? _visibleCols[col] : null;
 
+        /// <summary>16 進表示の「文字」欄（1 バイト＝1 文字）。隠している列も、今のレイアウトの項目として扱う。</summary>
+        public string HexText(ReadOnlySpan<byte> record) =>
+            Text.HexText.Of(record, CurrentLayout?.Columns(_redefines) ?? (IEnumerable<ColumnDef>)Array.Empty<ColumnDef>());
+
         /// <summary>16 進表示の中身：レコードのバイト・強調する範囲・見出し。</summary>
         public (byte[] Rec, int HlOffset, int HlLength, string Caption)? HexFor(long viewRow, int col)
         {

@@ -1,0 +1,38 @@
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; margin: 0; padding: 0; overflow: hidden; color: var(--vscode-foreground); background: var(--vscode-editor-background); --line: var(--vscode-editorWidget-border, var(--vscode-panel-border, #8884)); }
+[hidden] { display: none !important; }
+#toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+#toolbar label { display: flex; align-items: center; gap: 6px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
+.sep { width: 1px; height: 18px; background: var(--line); }
+button, select, input { font: inherit; height: 26px; box-sizing: border-box; border-radius: 3px; padding: 0 8px; }
+button { border: 1px solid var(--vscode-button-border, transparent); color: var(--vscode-button-foreground); background: var(--vscode-button-background); cursor: pointer; }
+button:hover { background: var(--vscode-button-hoverBackground); }
+button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+select { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, var(--line)); max-width: 180px; }
+input { width: 72px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--line)); }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#error { padding: 8px 12px; white-space: pre-wrap; color: var(--vscode-inputValidation-errorForeground, var(--vscode-foreground)); background: var(--vscode-inputValidation-errorBackground); border-bottom: 1px solid var(--vscode-inputValidation-errorBorder); }
+#empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+#grid { flex: 1; min-height: 80px; overflow: auto; position: relative; outline: none; }
+#spacer { position: relative; min-width: 100%; min-height: 100%; }
+#view { position: sticky; top: 0; left: 0; overflow: hidden; contain: strict; font-family: var(--mono); font-size: var(--size); }
+.row, #head { position: absolute; left: 0; right: 0; }
+#head { top: 0; z-index: 1; background: var(--vscode-editorGroupHeader-tabsBackground, var(--vscode-editor-background)); border-bottom: 1px solid var(--line); box-sizing: border-box; }
+.cell { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 0 7px; overflow: hidden; white-space: pre; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: default; }
+.cell div { overflow: hidden; text-overflow: ellipsis; height: var(--line-h); line-height: var(--line-h); }
+#head .cell { border-bottom: 0; padding-top: 3px; }
+.sub { color: var(--vscode-descriptionForeground); }
+.right { text-align: right; }
+.no { z-index: 1; text-align: right; color: var(--vscode-editorLineNumber-foreground); background: var(--vscode-editorGroupHeader-tabsBackground, var(--vscode-editor-background)); }
+.odd { background: var(--vscode-list-hoverBackground); }
+.current > .no { color: var(--vscode-editorLineNumber-activeForeground); }
+.bad { color: var(--vscode-errorForeground); }
+.selected { box-shadow: inset 0 0 0 2px var(--vscode-focusBorder); }
+#splitter { height: 5px; cursor: row-resize; border-top: 1px solid var(--line); }
+#splitter:hover { background: var(--vscode-sash-hoverBorder); }
+#hex { height: 210px; display: flex; flex-direction: column; }
+#caption { padding: 4px 12px; color: var(--vscode-descriptionForeground); white-space: pre; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line); min-height: 1.4em; }
+#dump { flex: 1; margin: 0; padding: 6px 12px; overflow: auto; font-family: var(--mono); font-size: var(--size); line-height: 1.45; user-select: text; }
+#dump mark { color: inherit; background: var(--vscode-editor-findMatchHighlightBackground); }
+#status { padding: 3px 12px; font-size: 12px; color: var(--vscode-descriptionForeground); border-top: 1px solid var(--line); min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,0 +1,54 @@
+{
+  "name": "coboloupe",
+  "displayName": "コボルーペ",
+  "description": "COBOL のデータファイルを、コピー句の項目ごとに表と 16 進で見る（試作・見るだけ）",
+  "version": "0.1.0",
+  "publisher": "mileage-techno",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "repository": { "type": "git", "url": "https://github.com/lets2009/coboloupe.git" },
+  "icon": "icon.png",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Visualization", "Other"],
+  "keywords": ["COBOL", "copybook", "コピー句", "固定長", "COMP-3"],
+  "main": "./extension.js",
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": false
+  },
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      { "command": "coboloupe.open", "title": "コボルーペで開く" },
+      { "command": "coboloupe.chooseCopybook", "title": "コボルーペ: コピー句を選び直す", "enablement": "activeCustomEditorId == 'coboloupe.viewer'" }
+    ],
+    "menus": {
+      "explorer/context": [
+        { "command": "coboloupe.open", "group": "navigation@90", "when": "resourceScheme == file && !explorerResourceIsFolder" }
+      ],
+      "editor/title/context": [
+        { "command": "coboloupe.open", "group": "3_open", "when": "resourceScheme == file && activeCustomEditorId != 'coboloupe.viewer'" }
+      ]
+    },
+    "customEditors": [
+      {
+        "viewType": "coboloupe.viewer",
+        "displayName": "コボルーペ",
+        "priority": "option",
+        "selector": [{ "filenamePattern": "*" }]
+      }
+    ],
+    "configuration": {
+      "title": "コボルーペ",
+      "properties": {
+        "coboloupe.fontFamily": {
+          "type": "string",
+          "default": "'BIZ UDGothic', 'MS Gothic', 'Osaka-Mono', 'Noto Sans Mono CJK JP', monospace",
+          "markdownDescription": "表と 16 進の書体。桁をそろえるため、**全角が半角のちょうど 2 倍の幅になる等幅フォント**を指定してください。"
+        },
+        "coboloupe.fontSize": { "type": "number", "default": 14, "minimum": 8, "maximum": 32, "multipleOf": 2, "description": "表と 16 進の文字の大きさ（ピクセル）。桁がずれないよう偶数で指定します" }
+      }
+    }
+  }
+}

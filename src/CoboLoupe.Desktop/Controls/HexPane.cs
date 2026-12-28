@@ -46,7 +46,8 @@ public sealed class HexPane : DockPanel
         _box.Text = "";
     }
 
-    public void Show(ReadOnlySpan<byte> record, int highlightOffset, int highlightLength, string caption)
+    /// <param name="text">「文字」欄に出す文字（1 バイト＝1 文字）。</param>
+    public void Show(ReadOnlySpan<byte> record, string text, int highlightOffset, int highlightLength, string caption)
     {
         _caption.Text = caption;
         int hlEnd = highlightLength > 0 ? highlightOffset + highlightLength : -1;
@@ -92,8 +93,7 @@ public sealed class HexPane : DockPanel
             {
                 if (i < n)
                 {
-                    byte b = record[off + i];
-                    Put((b >= 0x20 && b < 0x7F ? (char)b : '.').ToString(), IsHl(off + i));
+                    Put(text[off + i].ToString(), IsHl(off + i));
                 }
                 else Put(" ", false);
             }

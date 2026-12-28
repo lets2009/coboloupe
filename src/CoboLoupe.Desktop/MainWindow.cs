@@ -414,7 +414,7 @@ public sealed class MainWindow : Window
     {
         if (_s.Doc == null || _s.ViewCount == 0) { _hex.Clear(_s.Doc == null ? "" : "（レコードがありません）"); return; }
         var h = _s.HexFor(_grid.FocusRow, _grid.FocusCol);
-        if (h is { } v) _hex.Show(v.Rec, v.HlOffset, v.HlLength, v.Caption);
+        if (h is { } v) _hex.Show(v.Rec, _s.HexText(v.Rec), v.HlOffset, v.HlLength, v.Caption);
     }
 
     private async Task ShowRecordHexDialog()
@@ -423,7 +423,7 @@ public sealed class MainWindow : Window
         long docRow = _s.MapRow(_grid.FocusRow);
         var rec = _s.Doc.GetRecordBytes(docRow);
         var col = FocusedColumn();
-        await new RecordHexWindow(docRow, rec, col?.Field.Offset ?? 0, col?.Field.Length ?? 0, _monoFamily, _fontPx).ShowDialog(this);
+        await new RecordHexWindow(docRow, rec, _s.HexText(rec), col?.Field.Offset ?? 0, col?.Field.Length ?? 0, _monoFamily, _fontPx).ShowDialog(this);
     }
 
     private void SetMode(DisplayMode mode)

@@ -2,7 +2,7 @@
   "name": "coboloupe",
   "displayName": "コボルーペ",
   "description": "COBOL のデータファイルを、コピー句の項目ごとに表と 16 進で見る（試作・見るだけ）",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "mileage-techno",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,

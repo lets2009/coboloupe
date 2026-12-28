@@ -153,6 +153,7 @@ public sealed class ViewerService : IDisposable
         return new JsonObject
         {
             ["bytes"] = Convert.ToHexString(h.Rec),
+            ["text"] = _session.HexText(h.Rec),
             ["offset"] = h.HlOffset,
             ["length"] = h.HlLength,
             ["caption"] = h.Caption,

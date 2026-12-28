@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 
 namespace CoboLoupe.Desktop;
@@ -12,7 +11,7 @@ public sealed class App : Application
     {
         Name = "コボルーペ";
         RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
-        Styles.Add(new FluentTheme());
+        Look.Apply(this);
     }
 
     public override void OnFrameworkInitializationCompleted()

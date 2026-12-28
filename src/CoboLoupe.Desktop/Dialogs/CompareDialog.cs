@@ -16,7 +16,7 @@ public sealed class CompareDialog : Window
     private readonly TextBox _path = new() { Width = 420 };
     private readonly ComboBox _format = new() { Width = 160, ItemsSource = new[] { "固定長", "固定長＋改行", "行順" } };
     private readonly NumericUpDown _length = new() { Width = 130, Minimum = 1, Maximum = 1_000_000, FormatString = "0", Increment = 1 };
-    private readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray };
+    private readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, Foreground = Look.Sub };
     private readonly RadioButton _byOrder = new() { Content = "行の順番どおり（A の i 行目と B の i 行目）", GroupName = "how", IsChecked = true };
     private readonly RadioButton _byKey = new() { Content = "キー項目で（両方のファイルがキーの昇順に並んでいること）", GroupName = "how" };
     private readonly List<ComboBox> _keys = new();
@@ -68,7 +68,7 @@ public sealed class CompareDialog : Window
         panel.Children.Add(keyRow);
         _byKey.IsCheckedChanged += (_, _) => { foreach (var cb in _keys) cb.IsEnabled = _byKey.IsChecked == true; };
 
-        var error = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
+        var error = new TextBlock { Foreground = Look.Error, TextWrapping = TextWrapping.Wrap };
         panel.Children.Add(error);
         var ok = new Button { Content = "比較する", IsDefault = true, MinWidth = 88, HorizontalContentAlignment = HorizontalAlignment.Center };
         var cancel = new Button { Content = "キャンセル", IsCancel = true, MinWidth = 88, HorizontalContentAlignment = HorizontalAlignment.Center };
@@ -135,15 +135,15 @@ public sealed class CompareDialog : Window
             if (fmt != Format)
             {
                 _note.Text = $"相手のファイルは「{_format.Items[(int)fmt]}」のようです（{reason}）。形式を確かめてください。";
-                _note.Foreground = Brushes.Firebrick;
+                _note.Foreground = Look.Error;
             }
             else
             {
                 _note.Text = "推定：" + reason;
-                _note.Foreground = Brushes.DimGray;
+                _note.Foreground = Look.Sub;
             }
         }
-        catch (Exception ex) { _note.Text = ex.Message; _note.Foreground = Brushes.Firebrick; }
+        catch (Exception ex) { _note.Text = ex.Message; _note.Foreground = Look.Error; }
     }
 
     public async Task<bool> ShowAsync(Window owner)

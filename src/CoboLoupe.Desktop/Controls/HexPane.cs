@@ -10,16 +10,18 @@ namespace CoboLoupe.Desktop.Controls;
 /// <summary>選択レコードの 16 進ダンプ。選択セルのバイト範囲を強調する（文字は選んでコピーできる）。</summary>
 public sealed class HexPane : DockPanel
 {
-    private readonly TextBlock _caption = new() { Margin = new Thickness(6, 4), VerticalAlignment = VerticalAlignment.Center };
-    private readonly SelectableTextBlock _box = new() { Margin = new Thickness(6, 2), TextWrapping = TextWrapping.NoWrap };
+    private readonly TextBlock _caption = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly SelectableTextBlock _box = new() { Margin = new Thickness(10, 6), TextWrapping = TextWrapping.NoWrap };
     private readonly ScrollViewer _scroll;
     private const int BytesPerLine = 16;
-    private static readonly IBrush Highlight = new SolidColorBrush(Color.FromRgb(255, 225, 140));
+    private const double LineSpacing = 1.4;
+    private static readonly IBrush Highlight = Look.HexHighlight;
 
     public HexPane()
     {
-        SetDock(_caption, Dock.Top);
-        Children.Add(_caption);
+        var head = Look.HeaderStrip(_caption);
+        SetDock(head, Dock.Top);
+        Children.Add(head);
         _scroll = new ScrollViewer
         {
             Content = _box,
@@ -34,6 +36,7 @@ public sealed class HexPane : DockPanel
     {
         _box.FontFamily = family;
         _box.FontSize = size;
+        _box.LineHeight = size * LineSpacing;
     }
 
     public void Clear(string caption = "")
@@ -102,7 +105,7 @@ public sealed class HexPane : DockPanel
         if (highlightLength > 0)
         {
             int firstLine = highlightOffset / BytesPerLine + 1; // 見出し行の分
-            double lh = _box.FontSize * 1.35;
+            double lh = _box.FontSize * LineSpacing;
             _scroll.Offset = new Vector(0, Math.Max(0, firstLine * lh - lh * 2));
         }
         else _scroll.Offset = default;

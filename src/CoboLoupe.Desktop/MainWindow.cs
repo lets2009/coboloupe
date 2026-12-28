@@ -64,6 +64,7 @@ public sealed class MainWindow : Window
 
         ApplyFonts(settings.FontName, settings.FontSize);
 
+        Background = Look.AppBack;
         var root = new DockPanel();
         var menu = BuildMenu();
         DockPanel.SetDock(menu, Dock.Top);
@@ -205,29 +206,31 @@ public sealed class MainWindow : Window
         help.Items.Add(Item("設定ファイルの場所を開く", OpenSettingsFolder));
         help.Items.Add(Item("バージョン情報", () => _ = ShowAbout()));
 
-        var menu = new Menu();
+        var menu = new Menu { Margin = new Thickness(4, 3) };
         menu.Items.Add(file); menu.Items.Add(edit); menu.Items.Add(view); menu.Items.Add(filter); menu.Items.Add(help);
         return menu;
     }
 
     private Control BuildToolbar()
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(6, 4) };
-        Button B(string text, Action a, string? tip = null)
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 2, 8, 8) };
+        Button B(string icon, string text, Action a, string? tip = null)
         {
-            var b = new Button { Content = text };
+            var b = new Button { Content = Look.IconText(icon, text) };
             b.Click += (_, _) => a();
             if (tip != null) ToolTip.SetTip(b, tip);
             bar.Children.Add(b);
             return b;
         }
-        TextBlock L(string text) { var t = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) }; bar.Children.Add(t); return t; }
-        B("データを開く", () => _ = OpenWithDialog());
-        B("書き出す", () => _ = SaveAs());
-        B("Excel へ", () => _ = ExportXlsx(), "表示中の列と行を Excel（.xlsx）に書き出す");
-        L("レイアウト:"); bar.Children.Add(_layoutBox);
-        L("表示:"); bar.Children.Add(_modeBox);
-        L("行へ移動:"); bar.Children.Add(_gotoBox);
+        TextBlock L(string text) { var t = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) }; t.Classes.Add("sub"); bar.Children.Add(t); return t; }
+        B(Look.IconOpen, "データを開く", () => _ = OpenWithDialog()).Classes.Add("accent");
+        B(Look.IconSave, "書き出す", () => _ = SaveAs());
+        B(Look.IconTable, "Excel へ", () => _ = ExportXlsx(), "表示中の列と行を Excel（.xlsx）に書き出す");
+        bar.Children.Add(Look.Separator());
+        L("レイアウト"); bar.Children.Add(_layoutBox);
+        L("表示"); bar.Children.Add(_modeBox);
+        bar.Children.Add(Look.Separator());
+        L("行へ移動"); bar.Children.Add(_gotoBox);
         ToolTip.SetTip(_gotoBox, "行番号を入れて Enter");
         _layoutBox.SelectionChanged += (_, _) => OnLayoutChosen();
         _modeBox.SelectionChanged += (_, _) => { if (_modeBox.SelectedIndex >= 0) SetMode((DisplayMode)_modeBox.SelectedIndex); };
@@ -244,29 +247,29 @@ public sealed class MainWindow : Window
     {
         var bar = new Border
         {
-            BorderBrush = new SolidColorBrush(Color.FromRgb(210, 210, 215)), BorderThickness = new Thickness(0, 1, 0, 0),
-            Background = new SolidColorBrush(Color.FromRgb(246, 246, 248)), Padding = new Thickness(8, 3),
+            Padding = new Thickness(14, 5, 14, 6),
         };
         var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
-        foreach (var t in new[] { _stFile, _stCount, _stEdits, _stView }) { t.VerticalAlignment = VerticalAlignment.Center; p.Children.Add(t); }
+        foreach (var t in new[] { _stFile, _stCount, _stEdits, _stView }) { t.Foreground = Look.Sub; t.FontSize = 12; t.VerticalAlignment = VerticalAlignment.Center; p.Children.Add(t); }
         bar.Child = p;
         return bar;
     }
 
     private Control BuildBody()
     {
-        var left = new Grid { ColumnDefinitions = new ColumnDefinitions("300,4,*") };
-        var right = new Grid { RowDefinitions = new RowDefinitions("*,4,300") };
-        var bottom = new Grid { RowDefinitions = new RowDefinitions("110,4,*") };
-        var sp1 = new GridSplitter { ResizeDirection = GridResizeDirection.Columns, Background = new SolidColorBrush(Color.FromRgb(225, 225, 230)) };
-        var sp2 = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, Background = new SolidColorBrush(Color.FromRgb(225, 225, 230)) };
-        var sp3 = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, Background = new SolidColorBrush(Color.FromRgb(225, 225, 230)) };
-        Grid.SetColumn(_tree, 0); Grid.SetColumn(sp1, 1); Grid.SetColumn(right, 2);
-        left.Children.Add(_tree); left.Children.Add(sp1); left.Children.Add(right);
-        Grid.SetRow(_grid, 0); Grid.SetRow(sp2, 1); Grid.SetRow(bottom, 2);
-        right.Children.Add(_grid); right.Children.Add(sp2); right.Children.Add(bottom);
-        Grid.SetRow(_filter, 0); Grid.SetRow(sp3, 1); Grid.SetRow(_hex, 2);
-        bottom.Children.Add(_filter); bottom.Children.Add(sp3); bottom.Children.Add(_hex);
+        var left = new Grid { ColumnDefinitions = new ColumnDefinitions("300,8,*"), Margin = new Thickness(8, 0) };
+        var right = new Grid { RowDefinitions = new RowDefinitions("*,8,320") };
+        var bottom = new Grid { RowDefinitions = new RowDefinitions("124,8,*") };
+        var sp1 = new GridSplitter { ResizeDirection = GridResizeDirection.Columns };
+        var sp2 = new GridSplitter { ResizeDirection = GridResizeDirection.Rows };
+        var sp3 = new GridSplitter { ResizeDirection = GridResizeDirection.Rows };
+        Control tree = Look.Card(_tree), grid = Look.Card(_grid), filter = Look.Card(_filter), hex = Look.Card(_hex);
+        Grid.SetColumn(tree, 0); Grid.SetColumn(sp1, 1); Grid.SetColumn(right, 2);
+        left.Children.Add(tree); left.Children.Add(sp1); left.Children.Add(right);
+        Grid.SetRow(grid, 0); Grid.SetRow(sp2, 1); Grid.SetRow(bottom, 2);
+        right.Children.Add(grid); right.Children.Add(sp2); right.Children.Add(bottom);
+        Grid.SetRow(filter, 0); Grid.SetRow(sp3, 1); Grid.SetRow(hex, 2);
+        bottom.Children.Add(filter); bottom.Children.Add(sp3); bottom.Children.Add(hex);
         return left;
     }
 
@@ -974,7 +977,7 @@ public sealed class MainWindow : Window
         _stFile.Text = _s.StatusFile;
         _stCount.Text = _s.StatusCount;
         _stEdits.Text = _s.StatusEdits;
-        _stEdits.Foreground = _s.HasUnsavedEdits ? Brushes.DarkOrange : Brushes.Black;
+        _stEdits.Foreground = _s.HasUnsavedEdits ? Look.Warning : Look.Sub;
         _stView.Text = _s.StatusView;
     }
 

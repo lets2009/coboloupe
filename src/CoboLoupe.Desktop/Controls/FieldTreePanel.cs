@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -36,7 +37,7 @@ public sealed class FieldTreePanel : DockPanel
 
     public FieldTreePanel()
     {
-        var title = new TextBlock { Text = "項目一覧", Margin = new Thickness(6, 4), VerticalAlignment = VerticalAlignment.Center };
+        var title = Look.HeaderStrip(new TextBlock { Text = "項目一覧", Classes = { "title" }, Margin = new Thickness(0, 2) });
         SetDock(title, Dock.Top);
         Children.Add(title);
         Children.Add(_tree);
@@ -70,9 +71,16 @@ public sealed class FieldTreePanel : DockPanel
 
     private TreeViewItem MakeItem(Node node, string text, string? tip)
     {
-        node.Check = new CheckBox { MinWidth = 0, Padding = new Thickness(0), Margin = new Thickness(0, -5), VerticalAlignment = VerticalAlignment.Center };
-        node.Label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Background = Brushes.Transparent };
+        node.Check = new CheckBox { MinWidth = 0, Padding = new Thickness(0), Margin = new Thickness(-2, -5), RenderTransform = new ScaleTransform(0.8, 0.8), VerticalAlignment = VerticalAlignment.Center };
+        // 「05 名前   PIC   (位置)」のうち、名前だけを濃くして目で追いやすくする
+        node.Label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        int nameStart = text.Length > 3 && char.IsDigit(text[0]) && char.IsDigit(text[1]) && text[2] == ' ' ? 3 : 0;
+        int nameEnd = text.IndexOf("   ", nameStart, StringComparison.Ordinal);
+        if (nameEnd < 0) nameEnd = text.Length;
+        if (nameStart > 0) node.Label.Inlines!.Add(new Run(text[..nameStart]) { Foreground = Look.Sub });
+        node.Label.Inlines!.Add(new Run(text[nameStart..nameEnd]));
+        if (nameEnd < text.Length) node.Label.Inlines!.Add(new Run(text[nameEnd..]) { Foreground = Look.Sub });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Background = Brushes.Transparent };
         row.Children.Add(node.Check);
         row.Children.Add(node.Label);
         if (tip != null) ToolTip.SetTip(row, tip);
@@ -133,7 +141,7 @@ public sealed class FieldTreePanel : DockPanel
             var cols = ColumnsUnder(n.Path).ToList();
             n.Check.IsChecked = cols.Count == 0 || cols.Any(c => !_hidden.Contains(c.DisplayName));
             bool active = cols.Count == 0 || cols.Any(c => c.IsVisible(_selection));
-            n.Label.Foreground = active ? Brushes.Black : Brushes.Gray;
+            n.Label.Opacity = active ? 1 : 0.55;
             if (n.Redefines != null) n.Label.FontWeight = active ? FontWeight.Bold : FontWeight.Normal;
         }
         _updating = false;

@@ -23,7 +23,7 @@ public sealed class LayoutRulesDialog : Window
         public readonly TextBox Value = new() { Width = 120 };
         public readonly ComboBox Layout = new() { Width = 220 };
         public readonly TextBox Redefines = new() { Width = 220 };
-        public readonly Button Remove = new() { Content = "－", Width = 32, HorizontalContentAlignment = HorizontalAlignment.Center };
+        public readonly Button Remove = new() { Content = Look.Icon(Look.IconRemove), Classes = { "icon" } };
         public Row()
         {
             Orientation = Orientation.Horizontal;
@@ -60,8 +60,8 @@ public sealed class LayoutRulesDialog : Window
         };
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var (label, w) in new[] { ("項目", 230.0), ("値", 120.0), ("このとき使う解釈（01 レベル）", 220.0), ("REDEFINES の定義（省略可）", 220.0) })
-            head.Children.Add(new TextBlock { Text = label, Width = w, Foreground = Brushes.DimGray });
-        var add = new Button { Content = "＋ 規則を追加" };
+            head.Children.Add(new TextBlock { Text = label, Width = w, Foreground = Look.Sub });
+        var add = new Button { Content = Look.IconText(Look.IconAdd, "規則を追加") };
         add.Click += (_, _) => AddRow(null);
         var ok = new Button { Content = "OK", IsDefault = true, MinWidth = 88, HorizontalContentAlignment = HorizontalAlignment.Center };
         var cancel = new Button { Content = "キャンセル", IsCancel = true, MinWidth = 88, HorizontalContentAlignment = HorizontalAlignment.Center };

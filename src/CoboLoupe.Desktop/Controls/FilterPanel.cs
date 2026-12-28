@@ -12,9 +12,9 @@ namespace CoboLoupe.Desktop.Controls;
 /// <summary>絞り込み条件の行（かつ／または・項目・条件・値）を並べるパネル。「かつ」が「または」より先に結び付く。</summary>
 public sealed class FilterPanel : DockPanel
 {
-    private readonly StackPanel _rows = new() { Spacing = 2, Margin = new Thickness(4, 0, 4, 4) };
-    private readonly Button _add = new() { Content = "＋ 条件" };
-    private readonly Button _run = new() { Content = "絞り込む" };
+    private readonly StackPanel _rows = new() { Spacing = 4, Margin = new Thickness(10, 8) };
+    private readonly Button _add = new() { Content = Look.IconText(Look.IconAdd, "条件") };
+    private readonly Button _run = new() { Content = Look.IconText(Look.IconFilter, "絞り込む"), Classes = { "accent" } };
     private readonly Button _clear = new() { Content = "解除" };
     private readonly Button _cancel = new() { Content = "中止", IsEnabled = false };
     private readonly CheckBox _trim = new() { Content = "末尾の空白を無視", IsChecked = true, Margin = new Thickness(12, 0, 0, 0) };
@@ -35,11 +35,12 @@ public sealed class FilterPanel : DockPanel
         public readonly TextBox Value = new() { Width = 180 };
         public readonly TextBlock Tilde = new() { Text = "〜", VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
         public readonly TextBox Value2 = new() { Width = 180, IsVisible = false };
-        public readonly Button Remove = new() { Content = "－", Width = 32, HorizontalContentAlignment = HorizontalAlignment.Center };
+        public readonly Button Remove = new() { Content = Look.Icon(Look.IconRemove), Classes = { "icon" } };
         public Row()
         {
             Orientation = Orientation.Horizontal;
-            Spacing = 4;
+            Spacing = 6;
+            ToolTip.SetTip(Remove, "この条件を消す");
             Children.Add(Connector); Children.Add(Column); Children.Add(Op); Children.Add(Value); Children.Add(Tilde); Children.Add(Value2); Children.Add(Remove);
             Op.ItemsSource = Enum.GetValues(typeof(FilterOp)).Cast<FilterOp>().Select(o => new OpItem(o)).ToList();
             Op.SelectedIndex = 0;
@@ -59,13 +60,14 @@ public sealed class FilterPanel : DockPanel
 
     public FilterPanel()
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(4) };
-        bar.Children.Add(new TextBlock { Text = "絞り込み：", VerticalAlignment = VerticalAlignment.Center });
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        bar.Children.Add(new TextBlock { Text = "絞り込み", Classes = { "title" }, Margin = new Thickness(0, 0, 8, 0) });
         bar.Children.Add(_add); bar.Children.Add(_run); bar.Children.Add(_clear); bar.Children.Add(_cancel);
         _trim.VerticalAlignment = VerticalAlignment.Center;
         bar.Children.Add(_trim); bar.Children.Add(_status);
-        SetDock(bar, Dock.Top);
-        Children.Add(bar);
+        var head = Look.HeaderStrip(bar);
+        SetDock(head, Dock.Top);
+        Children.Add(head);
         Children.Add(new ScrollViewer { Content = _rows, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
         _add.Click += (_, _) => AddRow();
         _run.Click += (_, _) => RunRequested?.Invoke(this, EventArgs.Empty);
@@ -174,6 +176,6 @@ public sealed class FilterPanel : DockPanel
     public void SetStatus(string text, bool isError = false)
     {
         _status.Text = text;
-        _status.Foreground = isError ? Brushes.Firebrick : Brushes.Black;
+        _status.Foreground = isError ? Look.Error : Look.Sub;
     }
 }

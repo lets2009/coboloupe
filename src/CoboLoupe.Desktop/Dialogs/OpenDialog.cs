@@ -16,10 +16,10 @@ public sealed class OpenDialog : Window
     private readonly TextBox _layout = new() { Width = 460 };
     private readonly ComboBox _format = new() { Width = 220, ItemsSource = new[] { "固定長", "固定長＋改行", "行順（改行区切り）" } };
     private readonly NumericUpDown _length = new() { Minimum = 1, Maximum = 1_000_000, Width = 150, FormatString = "0", Increment = 1 };
-    private readonly TextBlock _reason = new() { Width = 460, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, MinHeight = 36 };
+    private readonly TextBlock _reason = new() { Width = 460, TextWrapping = TextWrapping.Wrap, Foreground = Look.Sub, MinHeight = 36 };
     private readonly ComboBox _encoding = new() { Width = 150, ItemsSource = new[] { "自動判定", "Shift-JIS", "EUC", "UTF-8" } };
-    private readonly TextBlock _encodingInfo = new() { Foreground = Brushes.DimGray, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-    private readonly TextBlock _layoutInfo = new() { Width = 460, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray };
+    private readonly TextBlock _encodingInfo = new() { Foreground = Look.Sub, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly TextBlock _layoutInfo = new() { Width = 460, TextWrapping = TextWrapping.Wrap, Foreground = Look.Sub };
     private bool _userTouchedFormat;
     private bool _recalcing;
     private bool _ok;
@@ -135,13 +135,13 @@ public sealed class OpenDialog : Window
                         _encodingInfo.Text = "判定結果：" + EncodingName(CopybookParser.DetectEncoding(File.ReadAllBytes(LayoutPath)));
                     _set = LoadLayout(LayoutPath, CopybookEncoding);
                     _layoutInfo.Text = $"レイアウト {_set.Layouts.Count} 種類、レコード長 {_set.MaxLength} バイト";
-                    _layoutInfo.Foreground = Brushes.DimGray;
+                    _layoutInfo.Foreground = Look.Sub;
                     if (!keepLength) _length.Value = Math.Max(1, _set.MaxLength);
                 }
                 catch (Exception ex) when (ex is CopybookException || ex is IOException || ex is UnauthorizedAccessException)
                 {
                     _layoutInfo.Text = ex.Message;
-                    _layoutInfo.Foreground = Brushes.Firebrick;
+                    _layoutInfo.Foreground = Look.Error;
                 }
             }
             else _layoutInfo.Text = "";

@@ -171,7 +171,7 @@ public sealed class VirtualGrid : Grid
 
     public double LineHeight => _surface.LineHeight;
     public double RowHeight => LineHeight * (_twoLine ? 2 : 1);
-    private double HeaderHeight => LineHeight + 2;
+    private double HeaderHeight => LineHeight + 6;
     private double RowHeaderWidth => Math.Max(Math.Max(60, RowHeaderMinWidth), _surface.MeasureWidth(new string('0', Math.Max(6, _rowCount.ToString().Length + 1))) + 12);
     private double DataTop => HeaderHeight;
     private double DataLeft => RowHeaderWidth;
@@ -623,21 +623,23 @@ public sealed class VirtualGrid : Grid
         private double _lineHeight = -1;
         private readonly Dictionary<(string, int, IBrush), FormattedText> _cache = new();
 
-        private static readonly IBrush HeaderBack = new SolidColorBrush(Color.FromRgb(240, 242, 245));
-        private static readonly IBrush HeaderSelBack = new SolidColorBrush(Color.FromRgb(220, 230, 245));
-        private static readonly IPen GridLine = new Pen(new SolidColorBrush(Color.FromRgb(218, 222, 228)), 1);
-        private static readonly IBrush SelBack = new SolidColorBrush(Color.FromRgb(204, 226, 255));
-        private static readonly IPen FocusBorder = new Pen(new SolidColorBrush(Color.FromRgb(30, 100, 200)), 2);
-        private static readonly IBrush ErrorBack = new SolidColorBrush(Color.FromRgb(255, 220, 220));
-        private static readonly IBrush EditedBack = new SolidColorBrush(Color.FromRgb(255, 245, 190));
-        private static readonly IBrush DiffBack = new SolidColorBrush(Color.FromRgb(255, 236, 150));
-        private static readonly IBrush AddedBack = new SolidColorBrush(Color.FromRgb(214, 240, 214));
-        private static readonly IBrush DeletedBack = new SolidColorBrush(Color.FromRgb(250, 214, 214));
-        private static readonly IBrush MarkBack = new SolidColorBrush(Color.FromRgb(255, 200, 120));
-        private static readonly IBrush Fore = Brushes.Black;
-        private static readonly IBrush SortMarkFore = new SolidColorBrush(Color.FromRgb(30, 90, 180));
-        private static readonly IBrush Sub = new SolidColorBrush(Color.FromRgb(90, 90, 110));
-        private static readonly IBrush Dim = Brushes.DimGray;
+        private static readonly IBrush HeaderBack = Look.HeaderBack;
+        private static readonly IBrush HeaderSelBack = Look.AccentSoft;
+        private static readonly IPen GridLine = new Pen(Look.GridLine, 1);
+        private static readonly IPen HeaderLine = new Pen(Look.Line, 1);
+        private static readonly IBrush ZebraBack = Look.Zebra;
+        private static readonly IBrush SelBack = Look.CellSelected;
+        private static readonly IPen FocusBorder = new Pen(Look.Accent, 2);
+        private static readonly IBrush ErrorBack = Look.CellError;
+        private static readonly IBrush EditedBack = Look.CellEdited;
+        private static readonly IBrush DiffBack = Look.CellDiff;
+        private static readonly IBrush AddedBack = Look.CellAdded;
+        private static readonly IBrush DeletedBack = Look.CellDeleted;
+        private static readonly IBrush MarkBack = Look.RowMark;
+        private static readonly IBrush Fore = Look.Text;
+        private static readonly IBrush SortMarkFore = Look.Accent;
+        private static readonly IBrush Sub = Look.Sub;
+        private static readonly IBrush Dim = Look.Sub;
 
         public Surface(VirtualGrid g)
         {
@@ -658,7 +660,7 @@ public sealed class VirtualGrid : Grid
         {
             get
             {
-                if (_lineHeight < 0) _lineHeight = Math.Ceiling(Make("あAg", Fore).Height) + 6;
+                if (_lineHeight < 0) _lineHeight = Math.Ceiling(Make("あAg", Fore).Height) + 9;
                 return _lineHeight;
             }
         }
@@ -719,6 +721,7 @@ public sealed class VirtualGrid : Grid
                     if (row >= rowCount) break;
                     double y = dataTop + i * rh;
                     double x = dataLeft + xAcc;
+                    if ((row & 1) == 1) g.FillRectangle(ZebraBack, new Rect(x, y, Math.Min(dataLeft + dataW - x, cols.Skip(firstCol).Sum(c => c.Width)), rh));
                     for (int c = firstCol; c < cols.Count && x < dataLeft + dataW; c++)
                     {
                         var col = cols[c];
@@ -754,6 +757,7 @@ public sealed class VirtualGrid : Grid
             }
 
             // 列見出し
+            g.FillRectangle(HeaderBack, new Rect(0, 0, size.Width, dataTop));
             using (g.PushClip(new Rect(dataLeft, 0, dataW, dataTop)))
             {
                 double x = dataLeft + xAcc;
@@ -763,8 +767,8 @@ public sealed class VirtualGrid : Grid
                     bool colSel = c >= c0 && c <= c1 && (_g.SelectionMode == GridSelectionMode.Columns || r0 <= r1);
                     g.FillRectangle(colSel ? HeaderSelBack : HeaderBack, rect);
                     double markW = cols[c].SortMark.Length > 0 ? _g.MeasureText(cols[c].SortMark) + 4 : 0;
-                    if (cols[c].Width > 8 + markW) g.DrawText(Plain(cols[c].Header, Fore, cols[c].Width - 8 - markW), new Point(x + 4, textPad + 1));
-                    if (markW > 0 && cols[c].Width > markW + 4) g.DrawText(Plain(cols[c].SortMark, SortMarkFore, markW), new Point(rect.Right - markW - 2, textPad + 1));
+                    if (cols[c].Width > 8 + markW) g.DrawText(Plain(cols[c].Header, Fore, cols[c].Width - 8 - markW), new Point(x + 4, textPad + 3));
+                    if (markW > 0 && cols[c].Width > markW + 4) g.DrawText(Plain(cols[c].SortMark, SortMarkFore, markW), new Point(rect.Right - markW - 2, textPad + 3));
                     VLine(g, rect.Right, 0, rect.Bottom);
                     HLine(g, rect.Left, rect.Right, rect.Bottom);
                     x += cols[c].Width;
@@ -790,8 +794,8 @@ public sealed class VirtualGrid : Grid
             }
             VLine(g, dataLeft, 0, size.Height);
             var no = Plain("No.", Dim, dataLeft);
-            g.DrawText(no, new Point((dataLeft - no.Width) / 2, textPad + 1));
-            HLine(g, 0, dataLeft, dataTop);
+            g.DrawText(no, new Point((dataLeft - no.Width) / 2, textPad + 3));
+            g.DrawLine(HeaderLine, new Point(0, dataTop - 0.5), new Point(size.Width, dataTop - 0.5));
         }
 
         protected override void OnPointerWheelChanged(PointerWheelEventArgs e) => _g.OnWheel(e);

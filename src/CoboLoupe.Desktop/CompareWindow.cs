@@ -26,9 +26,9 @@ public sealed class CompareWindow : Window
     private readonly DisplayMode _mode;
     private readonly CancellationTokenSource _cts;
     private readonly VirtualGrid _grid = new() { IsReadOnly = true };
-    private readonly TextBlock _summary = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _summary = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private readonly Button _stop = new() { Content = "中止" };
-    private readonly Button _csv = new() { Content = "違いを CSV に書き出す…" };
+    private readonly Button _csv = new() { Content = Look.IconText(Look.IconSave, "違いを CSV に書き出す…") };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly CancellationTokenSource _exportCts = new();
     private Task? _export;
@@ -58,12 +58,12 @@ public sealed class CompareWindow : Window
         _grid.RowActivated += (_, i) => { var r = _view.ARowOf(i); if (r != null) goToA(r.Value); };
 
         var legend = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, Margin = new Thickness(0, 4, 0, 0) };
-        legend.Children.Add(Chip("違うセル（B の値。マウスを乗せると A と B）", Color.FromRgb(255, 236, 150)));
-        legend.Children.Add(Chip("追加（B だけにある行）", Color.FromRgb(214, 240, 214)));
-        legend.Children.Add(Chip("削除（A だけにある行）", Color.FromRgb(250, 214, 214)));
-        legend.Children.Add(new TextBlock { Text = "行をダブルクリックすると A のその行へ移動", Foreground = Brushes.DimGray, VerticalAlignment = VerticalAlignment.Center });
+        legend.Children.Add(Chip("違うセル（B の値。マウスを乗せると A と B）", Look.CellDiff));
+        legend.Children.Add(Chip("追加（B だけにある行）", Look.CellAdded));
+        legend.Children.Add(Chip("削除（A だけにある行）", Look.CellDeleted));
+        legend.Children.Add(new TextBlock { Text = "行をダブルクリックすると A のその行へ移動", Foreground = Look.Sub, VerticalAlignment = VerticalAlignment.Center });
 
-        var bar = new DockPanel { Margin = new Thickness(8, 8, 8, 4) };
+        var bar = new DockPanel { Margin = new Thickness(12, 10, 12, 8) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
         buttons.Children.Add(_stop); buttons.Children.Add(_csv);
         DockPanel.SetDock(buttons, Dock.Right);
@@ -75,7 +75,10 @@ public sealed class CompareWindow : Window
         var root = new DockPanel();
         DockPanel.SetDock(bar, Dock.Top);
         root.Children.Add(bar);
-        root.Children.Add(_grid);
+        var card = Look.Card(_grid);
+        card.Margin = new Thickness(8, 0, 8, 8);
+        root.Children.Add(card);
+        Background = Look.AppBack;
         Content = root;
 
         _stop.Click += (_, _) => _cts.Cancel();
@@ -85,10 +88,10 @@ public sealed class CompareWindow : Window
         Closed += (_, _) => Shutdown();
     }
 
-    private static Control Chip(string text, Color color)
+    private static Control Chip(string text, IBrush color)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        sp.Children.Add(new Border { Width = 14, Height = 14, Background = new SolidColorBrush(color), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(new Border { Width = 14, Height = 14, Background = color, CornerRadius = new CornerRadius(3), BorderBrush = Look.ControlLine, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center });
         sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
         return sp;
     }
@@ -97,7 +100,7 @@ public sealed class CompareWindow : Window
     {
         if (_grid.RowCount != _view.RowCount) _grid.RowCount = _view.RowCount;
         _summary.Text = _view.Summary + (!_view.IsStale && _result.IsFinished && _view.RowCount == 0 && _result.IsComplete ? "　違いはありません" : "");
-        _summary.Foreground = _view.IsStale || _result.Error != null || _result.StoppedAtLimit ? Brushes.Firebrick : Brushes.Black;
+        _summary.Foreground = _view.IsStale || _result.Error != null || _result.StoppedAtLimit ? Look.Error : Look.Text;
         _stop.IsEnabled = !_result.IsFinished;
         _csv.IsEnabled = _view.RowCount > 0 && !_view.IsStale && _export == null;
         if (_result.IsFinished) { _timer.Stop(); _grid.InvalidateData(); }

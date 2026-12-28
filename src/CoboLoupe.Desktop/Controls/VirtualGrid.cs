@@ -115,7 +115,7 @@ public sealed class VirtualGrid : Grid
         _editor.LostFocus += (_, _) => { if (_editor.IsVisible) CommitEditor(keepFocusOnError: false); };
         _tipTimer.Tick += (_, _) => { _tipTimer.Stop(); ToolTip.SetIsOpen(_editor, false); ToolTip.SetTip(_editor, null); };
         _surface.SizeChanged += (_, _) => UpdateScrollBars();
-        SetFont(new FontFamily("BIZ UDPGothic, Meiryo UI, Yu Gothic UI, Hiragino Sans, Noto Sans CJK JP, sans-serif"), 13);
+        SetFont(MonoFont.Default, 13);
     }
 
     // ---------------- 公開プロパティ ----------------

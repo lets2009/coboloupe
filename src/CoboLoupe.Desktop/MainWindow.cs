@@ -46,10 +46,8 @@ public sealed class MainWindow : Window
     private readonly ViewerSession _s;
     private bool _suppressLayoutEvent;
     private bool _forceClose;
-    private FontFamily _monoFamily = HexPane.DefaultMono;
+    private readonly FontFamily _monoFamily = MonoFont.Default;
     private double _fontPx;
-
-    private static readonly string DefaultGridFonts = "BIZ UDPGothic, Meiryo UI, Yu Gothic UI, Hiragino Sans, Hiragino Kaku Gothic ProN, Noto Sans CJK JP, Noto Sans JP, sans-serif";
 
     public MainWindow() : this(new SettingsStore(AppContext.BaseDirectory, Path.GetTempPath()), new AppSettings()) { }
 
@@ -120,7 +118,7 @@ public sealed class MainWindow : Window
     {
         _fontPx = FontDialog.PtToPx(sizePt <= 0 ? 9f : sizePt);
         var installed = FontManager.Current.SystemFonts.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var family = !string.IsNullOrEmpty(name) && installed.Contains(name!) ? new FontFamily(name! + ", " + DefaultGridFonts) : new FontFamily(DefaultGridFonts);
+        var family = !string.IsNullOrEmpty(name) && installed.Contains(name!) ? new FontFamily(name! + ", " + _monoFamily) : _monoFamily;
         _grid.SetFont(family, _fontPx);
         _hex.SetMonoFont(_monoFamily, _fontPx);
     }
@@ -1055,6 +1053,16 @@ public sealed class MainWindow : Window
     internal void DevGoto(long row1) => GoToRow(row1 - 1);
     internal void DevScroll(long top) => _grid.ScrollToRow(top);
     internal long DevRowCount => _s.ViewCount;
+    /// <summary>表と 16 進欄のフォントで、同じ桁数の文字列の幅がそろうかを測る（開発用）。</summary>
+    internal IEnumerable<string> DevFontCheck()
+    {
+        foreach (var (what, family) in new[] { ("grid", _grid.GridFontFamily), ("hex", _monoFamily) })
+        {
+            double W(string t) => MonoFont.Measure(family, t, 100);
+            yield return $"font {what}: iiiiiiiiii={W("iiiiiiiiii"):F1} WWWWWWWWWW={W("WWWWWWWWWW"):F1} 1111111111={W("1111111111"):F1} 半角カナ10={W("ｱｲｳｴｵｶｷｸｹｺ"):F1} 全角5={W("山田太郎様"):F1}";
+        }
+    }
+
     internal string DevStatus => $"{_stFile.Text} | {_stCount.Text} | {_stEdits.Text} | {_stView.Text}";
     internal string? DevFilter(string column, FilterOp op, string value)
     {

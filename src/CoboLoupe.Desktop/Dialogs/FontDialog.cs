@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CoboLoupe.Desktop.Controls;
 
 namespace CoboLoupe.Desktop.Dialogs;
 
@@ -13,7 +14,10 @@ public sealed class FontDialog : Window
     private readonly TextBlock _preview = new() { Text = "コボルーペ ｺﾎﾞﾙｰﾍﾟ 0123456789 ABCabc", Margin = new Thickness(0, 8), MinHeight = 40 };
     private bool _ok;
 
-    public string FontName => _name.SelectedItem as string ?? "";
+    private const string DefaultItem = "（既定の等幅フォント）";
+
+    /// <summary>選んだフォント。null なら既定の等幅フォント。</summary>
+    public string? FontName => _name.SelectedItem is string s && s != DefaultItem ? s : null;
     public float FontSizePt => (float)(_size.Value ?? 9);
 
     public FontDialog(string? current, float sizePt)
@@ -24,9 +28,9 @@ public sealed class FontDialog : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
 
-        var names = FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().OrderBy(n => n, StringComparer.CurrentCulture).ToList();
+        var names = FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().OrderBy(n => n, StringComparer.CurrentCulture).Prepend(DefaultItem).ToList();
         _name.ItemsSource = names;
-        _name.SelectedItem = current != null && names.Contains(current) ? current : names.FirstOrDefault();
+        _name.SelectedItem = current != null && names.Contains(current) ? current : DefaultItem;
         _size.Value = (decimal)Math.Max(6, Math.Min(36, sizePt));
 
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"), RowSpacing = 6, ColumnSpacing = 8, Margin = new Thickness(16) };
@@ -43,13 +47,13 @@ public sealed class FontDialog : Window
 
         void Preview()
         {
-            if (FontName.Length > 0) _preview.FontFamily = new FontFamily(FontName);
+            _preview.FontFamily = FontName is { } name ? new FontFamily(name) : MonoFont.Default;
             _preview.FontSize = PtToPx(FontSizePt);
         }
         _name.SelectionChanged += (_, _) => Preview();
         _size.ValueChanged += (_, _) => Preview();
         Preview();
-        ok.Click += (_, _) => { _ok = FontName.Length > 0; Close(); };
+        ok.Click += (_, _) => { _ok = true; Close(); };
         cancel.Click += (_, _) => Close();
     }
 

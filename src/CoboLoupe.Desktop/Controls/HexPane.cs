@@ -16,8 +16,6 @@ public sealed class HexPane : DockPanel
     private const int BytesPerLine = 16;
     private static readonly IBrush Highlight = new SolidColorBrush(Color.FromRgb(255, 225, 140));
 
-    public static readonly FontFamily DefaultMono = new("BIZ UDGothic, MS Gothic, Menlo, Osaka-Mono, Noto Sans Mono CJK JP, monospace");
-
     public HexPane()
     {
         SetDock(_caption, Dock.Top);
@@ -29,7 +27,7 @@ public sealed class HexPane : DockPanel
             Background = Brushes.White,
         };
         Children.Add(_scroll);
-        SetMonoFont(DefaultMono, 12);
+        SetMonoFont(MonoFont.Default, 12);
     }
 
     public void SetMonoFont(FontFamily family, double size)

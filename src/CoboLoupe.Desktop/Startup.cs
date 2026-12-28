@@ -13,7 +13,7 @@ namespace CoboLoupe.Desktop;
 /// 起動時の画面づくりと、開発用の自動操作:
 /// CoboLoupe &lt;データ&gt; &lt;コピー句&gt; [--mode text|hex|both] [--filter 項目 演算子 値] [--filter-or 項目 演算子 値] [--sort 項目[:desc]] [--compare 相手 [キー,キー]] [--compare-shot png] [--compare-dialog-shot 相手 png] [--edit 行 項目 値] [--goto 行]
 /// [--rule 項目 値 01名[:定義名]] [--layout n] [--redefines g alt] [--copy-to txt] [--xlsx path] [--save path]
-/// [--screenshot png] [--open-dialog-shot png]
+/// [--font-check] [--screenshot png] [--open-dialog-shot png]
 /// </summary>
 internal static class Startup
 {
@@ -119,6 +119,7 @@ internal static class Startup
                 string path = args[++i];
                 steps.Add(Sync(() => { form.DevXlsx(path); log.Add("xlsx: " + path); }));
             }
+            else if (a == "--font-check") steps.Add(Sync(() => log.AddRange(form.DevFontCheck())));
             else if (a == "--bench")
             {
                 steps.Add(async () =>

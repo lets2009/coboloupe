@@ -1017,13 +1017,7 @@ public sealed class MainWindow : Window
         Opened += (_, _) =>
         {
             var rect = new PixelRect(wb[0], wb[1], wb[2], wb[3]);
-            if (Screens.All.Any(s => s.WorkingArea.Intersects(rect)))
-            {
-                Position = new PixelPoint(wb[0], wb[1]);
-                double scale = RenderScaling <= 0 ? 1 : RenderScaling;
-                Width = wb[2] / scale;
-                Height = wb[3] / scale;
-            }
+            if (Screens.All.Any(s => s.WorkingArea.Intersects(rect))) WindowFit.Place(this, rect);
         };
     }
 

@@ -22,3 +22,7 @@ obj/
 !tests/CoboLoupe.Core.Tests/Fixtures/*.dat
 !tests/CoboLoupe.Core.Tests/Fixtures/*.xlsx
 !sample/*.dat
+# VS Code 拡張
+vscode/server/
+vscode/LICENSE
+*.vsix

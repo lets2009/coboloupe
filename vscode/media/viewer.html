@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{csp}} 'unsafe-inline'; script-src 'nonce-{{nonce}}';">
+<link rel="stylesheet" href="{{css}}">
+<title>コボルーペ</title>
+</head>
+<body>
+<header id="toolbar">
+  <label>コピー句 <button id="copybook" class="secondary">選ぶ…</button></label>
+  <label>レイアウト <select id="layout"></select></label>
+  <label>表示 <select id="mode"><option value="0">文字</option><option value="1">16進</option><option value="2">文字＋16進</option></select></label>
+  <span class="sep"></span>
+  <label>形式 <select id="format"><option value="">自動</option><option value="0">固定長</option><option value="1">固定長＋改行</option><option value="2">行順</option></select></label>
+  <label>レコード長 <input id="length" type="number" min="1" max="10000000"></label>
+  <label>行へ移動 <input id="goto" type="text" inputmode="numeric" placeholder="行番号"></label>
+  <button id="reload" class="secondary" title="ファイルを読み直す">開き直す</button>
+</header>
+<div id="error" role="alert" hidden></div>
+<main id="empty" hidden>
+  <p>このデータの並びを定義した<strong>コピー句</strong>を選ぶと、項目ごとの表で表示します。</p>
+  <button id="choose">コピー句を選ぶ…</button>
+</main>
+<section id="grid" tabindex="0" role="grid" aria-label="データ" hidden>
+  <div id="spacer"><div id="view"><div id="head"></div><div id="body"></div></div></div>
+</section>
+<div id="splitter" hidden></div>
+<section id="hex" hidden><div id="caption"></div><pre id="dump" tabindex="0"></pre></section>
+<footer id="status"></footer>
+<script nonce="{{nonce}}" src="{{js}}"></script>
+</body>
+</html>
